@@ -1,3 +1,5 @@
+import { cookies } from 'next/headers';
+import { languageCookie, selectedLanguage, translate } from '../../../lib/language';
 import { env } from 'cloudflare:workers';
 import { z } from 'zod';
 import { checkOrigin, identity, ApiError, failure } from '../../../lib/server';
@@ -25,12 +27,14 @@ export async function POST(req:Request) {
         if (!env.GOOGLE_ROUTES_API_KEY) throw new ApiError(503,'目前未啟用站內即時查詢，可使用 Google Maps 查詢。');
         if (Number(req.headers.get('content-length')) > 2048) throw new ApiError(413,'查詢資料過大。');
         const {origin,destination,departureTime,mode}=input.parse(await req.json());
+        const language = selectedLanguage((await cookies()).get(languageCookie)?.value);
+        const languageCode = language === 'zh-Hant' ? 'zh-TW' : language === 'zh-Hans' ? 'zh-CN' : language;
         const waypoint=(p:z.infer<typeof point>)=>({location:{latLng:{latitude:p.lat,longitude:p.lng}}});
         const response=await fetch('https://routes.googleapis.com/directions/v2:computeRoutes',{
             method:'POST',signal:AbortSignal.timeout(10000),
             headers:{'Content-Type':'application/json','X-Goog-Api-Key':env.GOOGLE_ROUTES_API_KEY,
                 'X-Goog-FieldMask':'routes.duration,routes.distanceMeters,routes.description,routes.warnings,routes.localizedValues.transitFare,routes.legs.steps.staticDuration,routes.legs.steps.navigationInstruction,routes.legs.steps.transitDetails'},
-            body:JSON.stringify({origin:waypoint(origin),destination:waypoint(destination),travelMode:mode,computeAlternativeRoutes:mode!=='WALK'&&mode!=='BICYCLE',languageCode:'zh-TW',departureTime:mode==='TRANSIT'?departureTime:undefined}),
+            body:JSON.stringify({origin:waypoint(origin),destination:waypoint(destination),travelMode:mode,computeAlternativeRoutes:mode!=='WALK'&&mode!=='BICYCLE',languageCode,departureTime:mode==='TRANSIT'?departureTime:undefined}),
         });
         if(!response.ok) throw new ApiError(502,'即時交通查詢暫時失敗，請改用 Google Maps。');
         const body=await response.json() as {routes?:Route[]};
@@ -38,14 +42,14 @@ export async function POST(req:Request) {
             const legs=route.legs?.flatMap(leg=>leg.steps||[])||[];
             const names=legs.flatMap(s=>s.transitDetails?.transitLine?.name || s.transitDetails?.transitLine?.nameShort || []);
             const result=routeOptionSchema.safeParse({
-                label:(names.join(' → ') || route.description || routeModes[mode]+'方案 '+(index+1)).slice(0,100), minutes:minutes(route.duration), distanceMeters:route.distanceMeters,
+                label:(names.join(' → ') || route.description || translate(language, "{mode}方案 {number}", { mode: translate(language, routeModes[mode]), number: index + 1 })).slice(0,100), minutes:minutes(route.duration), distanceMeters:route.distanceMeters,
                 fare:route.localizedValues?.transitFare?.text?.slice(0,50),
                 steps:legs.slice(0,40).map(s=>{
                     const t=s.transitDetails;
-                    if(!t) return {label:mode==='TRANSIT'?'步行':routeModes[mode],detail:(s.navigationInstruction?.instructions || '沿路線前進').slice(0,350),minutes:minutes(s.staticDuration)};
+                    if(!t) return {label:translate(language, mode === 'TRANSIT' ? '步行' : routeModes[mode]),detail:(s.navigationInstruction?.instructions || translate(language, '沿路線前進')).slice(0,350),minutes:minutes(s.staticDuration)};
                     const from=t.stopDetails?.departureStop?.name, to=t.stopDetails?.arrivalStop?.name;
-                    return {label:(t.transitLine?.name||t.transitLine?.nameShort||'搭乘大眾運輸').slice(0,250),
-                        detail:[from,to].filter(Boolean).join(' → ').concat(t.headsign?' · 往 '+t.headsign:'',t.localizedValues?.departureTime?.time?.text?' · '+t.localizedValues.departureTime.time.text:'' ).slice(0,350),minutes:minutes(s.staticDuration)};
+                    return {label:(t.transitLine?.name||t.transitLine?.nameShort||translate(language, '搭乘大眾運輸')).slice(0,250),
+                        detail:[from,to].filter(Boolean).join(' → ').concat(t.headsign?' · '+translate(language, '往 {destination}', { destination: t.headsign }):'',t.localizedValues?.departureTime?.time?.text?' · '+t.localizedValues.departureTime.time.text:'' ).slice(0,350),minutes:minutes(s.staticDuration)};
                 }),
             });
             return result.success ? [result.data] : [];

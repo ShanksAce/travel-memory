@@ -2,9 +2,22 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Place } from '../lib/model';
 import type * as Leaflet from 'leaflet';
-export default function WorldMap({ places, onPick, onSelect, onSelectPlace, fit = false, focus, route, numbers, activeLeg }: {
+import type { StyleSpecification } from 'maplibre-gl';
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-csp-worker.js?url';
+import { localizeBasemap } from '../lib/map-language';
+import { useLanguage } from './language-provider';
+
+let basemap: Promise<StyleSpecification> | undefined;
+function loadBasemap() {
+    return basemap ??= fetch('https://tiles.openfreemap.org/styles/liberty').then(response => {
+        if (!response.ok) throw new Error('Basemap request failed');
+        return response.json() as Promise<StyleSpecification>;
+    }).catch(error => { basemap = undefined; throw error; });
+}
+export default function WorldMap({ places, onPick, onSelect, onSelectPlace, fit = false, focus, route, numbers, activeLeg, scrollWheelZoom = false }: {
     places: Place[];
     fit?: boolean;
+    scrollWheelZoom?: boolean;
     route?: (Place | null)[];
     activeLeg?: [Place,Place];
     numbers?: Record<string, number>;
@@ -13,6 +26,8 @@ export default function WorldMap({ places, onPick, onSelect, onSelectPlace, fit 
     onSelectPlace?: (place: Place) => void;
     onSelect?: (trip: string) => void;
 }) {
+    const { language, t } = useLanguage();
+    const baseLayer = useRef<Leaflet.MaplibreGL | null>(null);
     const holder = useRef<HTMLDivElement>(null), map = useRef<Leaflet.Map | null>(null), layer = useRef<Leaflet.LayerGroup | null>(null), pick = useRef(onPick), select = useRef(onSelect), selectPlace = useRef(onSelectPlace);
     pick.current = onPick;
     select.current = onSelect;
@@ -23,9 +38,8 @@ export default function WorldMap({ places, onPick, onSelect, onSelectPlace, fit 
         import('leaflet').then(L => {
             if (disposed || !holder.current)
                 return;
-            const m = L.map(holder.current, { worldCopyJump: true, minZoom: 2, maxZoom: 18, scrollWheelZoom: false }).setView([25, 70], 2);
+            const m = L.map(holder.current, { worldCopyJump: true, minZoom: 2, maxZoom: 18, scrollWheelZoom }).setView([25, 70], 2);
             map.current = m;
-            L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', maxZoom: 19 }).on('tileerror', () => setFailed(true)).addTo(m);
             layer.current = L.layerGroup().addTo(m);
             m.on('click', e => pick.current?.(Number(e.latlng.lat.toFixed(5)), Number(((e.latlng.lng + 540) % 360 - 180).toFixed(5))));
             setReady(true);
@@ -33,8 +47,38 @@ export default function WorldMap({ places, onPick, onSelect, onSelectPlace, fit 
             observer.observe(holder.current);
             (m as any)._resizeObserver = observer;
         }).catch(() => setFailed(true));
-        return () => { disposed = true; (map.current as any)?._resizeObserver?.disconnect(); map.current?.remove(); map.current = null; setReady(false); };
-    }, []);
+        return () => { disposed = true; (map.current as any)?._resizeObserver?.disconnect(); map.current?.remove(); map.current = null; baseLayer.current = null; setReady(false); };
+    }, [scrollWheelZoom]);
+    useEffect(() => {
+        if (!ready || !holder.current) return;
+        for (const [selector, label] of [['.leaflet-control-zoom-in', t('放大地圖')], ['.leaflet-control-zoom-out', t('縮小地圖')]]) {
+            const button = holder.current.querySelector(selector);
+            button?.setAttribute('aria-label', label);
+            button?.setAttribute('title', label);
+        }
+    }, [ready, t]);
+    useEffect(() => {
+        const currentMap = map.current;
+        if (!ready || !currentMap) return;
+        let cancelled = false;
+        Promise.all([import('@maplibre/maplibre-gl-leaflet'), import('maplibre-gl'), loadBasemap()]).then(([{ maplibreGL }, maplibre, style]) => {
+            if (cancelled) return;
+            const localized = localizeBasemap(style, language);
+            if (baseLayer.current) {
+                baseLayer.current.getMaplibreMap().setStyle(localized);
+            } else {
+                // Vite can expose the CommonJS build through either interop shape.
+                const renderer = maplibre.default ?? maplibre;
+                renderer.setWorkerUrl(workerUrl);
+                const base = maplibreGL({ style: localized, attributionControl: false }).addTo(currentMap);
+                baseLayer.current = base;
+                currentMap.attributionControl.addAttribution('<a href="https://openfreemap.org/">OpenFreeMap</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>');
+                base.getMaplibreMap().on('error', event => { console.warn('Map data could not load: ' + event.error.message); setFailed(true); });
+            }
+            setFailed(false);
+        }).catch(error => { if (!cancelled) { console.warn('Map could not initialize: ' + String(error)); setFailed(true); } });
+        return () => { cancelled = true; };
+    }, [ready, language]);
     useEffect(() => { if (!ready || !layer.current)
         return; import('leaflet').then(L => { if (!layer.current || !map.current)
         return; layer.current.clearLayers();
@@ -57,5 +101,5 @@ export default function WorldMap({ places, onPick, onSelect, onSelectPlace, fit 
     else if (focus) map.current.setView([focus.lat, focus.lng], 15);
     else if (fit && places.length) map.current.fitBounds(L.latLngBounds(places.map(p => [p.lat, p.lng])), { padding: [24, 24], maxZoom: 14 });
     }); }, [ready, places, fit, focus, route, numbers]);
-    return <div className="map-wrap"><div className="world-map" ref={holder} aria-label="互動世界地圖"/>{failed && <div className="map-warning">底圖暫時無法載入，已儲存的足跡仍可在下方查看。</div>}<button className="map-reset button" onClick={() => { if (fit && places.length && map.current) map.current.fitBounds(places.map(p => [p.lat,p.lng]), {padding:[24,24],maxZoom:14}); else map.current?.setView([25,70],2); }}>{fit && places.length ? '全部站點' : '世界全覽'}</button></div>;
+    return <div className="map-wrap"><div className="world-map" ref={holder} aria-label={t("互動世界地圖")}/>{failed && <div className="map-warning">{t("底圖暫時無法載入，已儲存的足跡仍可在下方查看。")}</div>}<button className="map-reset button" onClick={() => { if (fit && places.length && map.current) map.current.fitBounds(places.map(p => [p.lat,p.lng]), {padding:[24,24],maxZoom:14}); else map.current?.setView([25,70],2); }}>{fit && places.length ? t("全部站點") : t("世界全覽")}</button></div>;
 }

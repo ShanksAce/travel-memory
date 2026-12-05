@@ -136,7 +136,7 @@ Production workflow 會自動執行 remote migration。
 
 ## 帳號復原與 Google 登入
 
-在 Cloudflare Worker 設定以下環境變數。正式站的 APP_ORIGIN 為 https://travel-memory.andy950721.workers.dev（不加結尾斜線）。
+在 Cloudflare Worker 設定以下環境變數。正式站的 APP_ORIGIN 為 https://travel-memory.uniworld.workers.dev（不加結尾斜線）。
 
 | 變數 | 用途 |
 |---|---|

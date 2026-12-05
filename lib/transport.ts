@@ -40,4 +40,11 @@ export const tokyoRouteOptions: Record<RouteMode,RouteOption[]> = {
     ],
     BICYCLE:[{label:'單車前往淺草',minutes:13,distanceMeters:2400,steps:[{label:'從上野騎至淺草',detail:'抵達後依現場指示停放單車。',minutes:13}]}],
 };
-export const formatRouteDistance = (meters:number) => meters < 1000 ? meters+' 公尺' : (meters/1000).toLocaleString('zh-TW',{maximumFractionDigits:1})+' 公里';
+export function formatRouteDistance(meters: number, language = 'zh-Hant') {
+    return Intl.NumberFormat(language, {
+        style: 'unit',
+        unit: meters < 1000 ? 'meter' : 'kilometer',
+        unitDisplay: 'short',
+        maximumFractionDigits: 1,
+    }).format(meters < 1000 ? meters : meters / 1000);
+}

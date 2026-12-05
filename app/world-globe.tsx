@@ -1,5 +1,6 @@
 'use client';
 
+import { useLanguage } from './language-provider';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Minus, Plus, RotateCcw } from 'lucide-react';
 import type { Place } from '../lib/model';
@@ -29,6 +30,7 @@ export default function WorldGlobe({ places, onSelect, flightTarget, presentatio
     flightTarget?: {lat:number;lng:number};
     presentation?: 'flight' | 'gallery';
 }) {
+    const { t } = useLanguage();
     const canvas = useRef<HTMLCanvasElement>(null);
     const view = useRef(initial);
     const points = useRef<Marker[]>([]);
@@ -249,7 +251,7 @@ export default function WorldGlobe({ places, onSelect, flightTarget, presentatio
 
     return <div className={presentation === 'gallery' ? "world-globe world-globe-gallery" : "world-globe"}>
         <canvas ref={canvas} className={dragging?'is-dragging':undefined} tabIndex={0}
-            aria-label="互動三維地球。方向鍵旋轉，加號與減號縮放。"
+            aria-label={t("互動三維地球。方向鍵旋轉，加號與減號縮放。")}
             onKeyDown={e=>{
                 const keys: Record<string, [number,number,number?]> = { ArrowLeft:[-12,0],ArrowRight:[12,0],ArrowUp:[0,12],ArrowDown:[0,-12],'+':[0,0,.26],'=':[0,0,.26],'-':[0,0,-.26] };
                 const action=keys[e.key]; if(action){e.preventDefault();move(...action);}
@@ -280,11 +282,11 @@ export default function WorldGlobe({ places, onSelect, flightTarget, presentatio
             onLostPointerCapture={()=>{drag.current=null;setDragging(false);repaint.current();}}
         />
         <a className="flight-map-credit" href="https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/" target="_blank" rel="noreferrer">NASA · Blue Marble</a>
-        <div className="globe-controls" aria-label="地球控制">
-            <button type="button" aria-label="放大地球" onClick={()=>move(0,0,.26)}><Plus size={17}/></button>
-            <button type="button" aria-label="縮小地球" onClick={()=>move(0,0,-.26)}><Minus size={17}/></button>
-            <button type="button" aria-label="重設地球視角" onClick={()=>{view.current=initial;repaint.current();}}><RotateCcw size={16}/></button>
+        <div className="globe-controls" aria-label={t("地球控制")}>
+            <button type="button" aria-label={t("放大地球")} onClick={()=>move(0,0,.26)}><Plus size={17}/></button>
+            <button type="button" aria-label={t("縮小地球")} onClick={()=>move(0,0,-.26)}><Minus size={17}/></button>
+            <button type="button" aria-label={t("重設地球視角")} onClick={()=>{view.current=initial;repaint.current();}}><RotateCcw size={16}/></button>
         </div>
-        {failed && <p className="globe-warning">地球圖資暫時無法顯示，你仍可從下方開啟旅行紀錄。</p>}
+        {failed && <p className="globe-warning">{t("地球圖資暫時無法顯示，你仍可從下方開啟旅行紀錄。")}</p>}
     </div>;
 }

@@ -2,13 +2,19 @@ import type { Metadata } from "next";
 import "./globals.css";
 import "./palette.css";
 import "./gallery.css";
-import "./fieldnotes.css";
+import "maplibre-gl/dist/maplibre-gl.css";
+import { LanguageProvider } from "./language-provider";
+import { languageCookie, selectedLanguage, translate } from "../lib/language";
 import { cookies } from "next/headers";
 import { selectedTheme } from "../lib/appearance";
-export const metadata: Metadata = { title: "行旅錄｜記所行，藏所感", description: "收藏世界足跡與旅行回憶，期待下一次出發。", icons: { icon: "/favicon.svg", shortcut: "/favicon.svg" } };
+export async function generateMetadata(): Promise<Metadata> {
+    const language = selectedLanguage((await cookies()).get(languageCookie)?.value);
+    return { title: translate(language, "行旅錄｜記所行，藏所感"), description: translate(language, "收藏世界足跡與旅行回憶，期待下一次出發。"), icons: { icon: "/favicon.svg", shortcut: "/favicon.svg" } };
+}
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
     const store = await cookies();
     const theme = selectedTheme(store.get('travel_theme')?.value);
     const motion = store.get('travel_motion')?.value === 'reduce' ? 'reduce' : 'full';
-    return <html lang="zh-Hant" data-theme={theme} data-motion={motion}><body>{children}</body></html>;
+    const language = selectedLanguage(store.get(languageCookie)?.value);
+    return <html lang={language} data-theme={theme} data-motion={motion}><body><LanguageProvider initialLanguage={language}>{children}</LanguageProvider></body></html>;
 }

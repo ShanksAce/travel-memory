@@ -1,5 +1,6 @@
 'use client';
 
+import { useLanguage } from './language-provider';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Pause, Play, X } from 'lucide-react';
 import type { Data, Itinerary, Place, Trip } from '../lib/model';
@@ -14,6 +15,7 @@ export default function TripReplay({ trip, data, onClose, onOpenDay }: {
     onClose: () => void;
     onOpenDay: (date: string, stopId?: string) => void;
 }) {
+    const { t } = useLanguage();
     const dialog = useRef<HTMLDialogElement>(null);
     const [index, setIndex] = useState(0);
     const [intro, setIntro] = useState(true);
@@ -63,33 +65,33 @@ export default function TripReplay({ trip, data, onClose, onOpenDay }: {
         setPlaying(false);
     }
     return <dialog ref={dialog} className="trip-replay" aria-labelledby="replay-title" onCancel={e=>{ e.preventDefault(); onClose(); }}>
-        <header><div><p className="helper">旅程回放</p><h2 id="replay-title">{trip.title}</h2></div>
-            <button className="icon-button" autoFocus aria-label="關閉旅程回放" onClick={onClose}><X size={20}/></button>
+        <header><div><p className="helper">{t("旅程回放")}</p><h2 id="replay-title">{trip.title}</h2></div>
+            <button className="icon-button" autoFocus aria-label={t("關閉旅程回放")} onClick={onClose}><X size={20}/></button>
         </header>
         {intro ? <div className="replay-intro">
             <WorldGlobe places={[]} onSelect={()=>{}} flightTarget={target}/>
-            <button className="button" onClick={()=>{setIntro(false);setPlaying(false);}}>跳過開場</button>
+            <button className="button" onClick={()=>{setIntro(false);setPlaying(false);}}>{t("跳過開場")}</button>
         </div> : <>
             <div className="replay-main">
                 {points.length>0 ? <WorldMap key={day.date} places={points} numbers={numbers} route={route} fit/> :
-                    <p className="replay-no-map">這個片段沒有已定位的站點。</p>}
+                    <p className="replay-no-map">{t("這個片段沒有已定位的站點。")}</p>}
                 <section className="replay-memory" aria-live="polite">
                     <time dateTime={day.date}>{day.date}{stop?.time && ' · '+stop.time}</time>
-                    <h3>{stop?.title || '當日回憶'}</h3>
+                    <h3>{stop?.title || t("當日回憶")}</h3>
                     {stop?.note && <p>{stop.note}</p>}
-                    {day.photos[0] && <figure><img src={(day.photos[0] as {local_url?:string}).local_url || '/api/photos/'+day.photos[0].id} alt={day.photos[0].caption || day.photos[0].filename}/><figcaption>當日照片</figcaption></figure>}
+                    {day.photos[0] && <figure><img src={(day.photos[0] as {local_url?:string}).local_url || '/api/photos/'+day.photos[0].id} alt={day.photos[0].caption || day.photos[0].filename}/><figcaption>{t("當日照片")}</figcaption></figure>}
                     {day.diaries[0] && <div><strong>{day.diaries[0].title}</strong><p>{day.diaries[0].body}</p></div>}
-                    <button className="button" onClick={()=>onOpenDay(day.date,stop?.id)}>查看當日行程</button>
+                    <button className="button" onClick={()=>onOpenDay(day.date,stop?.id)}>{t("查看當日行程")}</button>
                 </section>
             </div>
             <footer className="replay-controls">
-                <button className="icon-button" aria-label="上一段" disabled={index===0} onClick={()=>jump(index-1)}><ArrowLeft size={18}/></button>
+                <button className="icon-button" aria-label={t("上一段")} disabled={index===0} onClick={()=>jump(index-1)}><ArrowLeft size={18}/></button>
                 <button className="button" onClick={()=>{if(last){setIndex(0);setPlaying(true);}else setPlaying(!playing);}}>
                     {!last && playing ? <Pause size={16}/> : <Play size={16}/>}
-                    {last?'重新播放':playing?'暫停':'播放'}
+                    {last?t("重新播放"):playing?t("暫停"):t("播放")}
                 </button>
-                <button className="icon-button" aria-label="下一段" disabled={last} onClick={()=>jump(index+1)}><ArrowRight size={18}/></button>
-                <label>回放進度 <input type="range" min={0} max={frames.length-1} value={index} onChange={e=>jump(Number(e.target.value))}/></label>
+                <button className="icon-button" aria-label={t("下一段")} disabled={last} onClick={()=>jump(index+1)}><ArrowRight size={18}/></button>
+                <label>{t("回放進度")} <input type="range" min={0} max={frames.length-1} value={index} onChange={e=>jump(Number(e.target.value))}/></label>
                 <span>{index+1}／{frames.length}</span>
             </footer>
         </>}
