@@ -74,7 +74,7 @@ export default function TripReplay({ trip, data, onClose, onOpenDay }: {
         </div> : <>
             <div className="replay-main">
                 {points.length>0 ? <WorldMap key={day.date} places={points} numbers={numbers} route={route} fit/> :
-                    <p className="replay-no-map">{t("這個片段沒有已定位的站點。")}</p>}
+                    <p className="replay-no-map">{t("這一段還沒有標在地圖上的地點。")}</p>}
                 <section className="replay-memory" aria-live="polite">
                     <time dateTime={day.date}>{day.date}{stop?.time && ' · '+stop.time}</time>
                     <h3>{stop?.title || t("當日回憶")}</h3>

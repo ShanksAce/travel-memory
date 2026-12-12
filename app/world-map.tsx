@@ -101,5 +101,5 @@ export default function WorldMap({ places, onPick, onSelect, onSelectPlace, fit 
     else if (focus) map.current.setView([focus.lat, focus.lng], 15);
     else if (fit && places.length) map.current.fitBounds(L.latLngBounds(places.map(p => [p.lat, p.lng])), { padding: [24, 24], maxZoom: 14 });
     }); }, [ready, places, fit, focus, route, numbers]);
-    return <div className="map-wrap"><div className="world-map" ref={holder} aria-label={t("互動世界地圖")}/>{failed && <div className="map-warning">{t("底圖暫時無法載入，已儲存的足跡仍可在下方查看。")}</div>}<button className="map-reset button" onClick={() => { if (fit && places.length && map.current) map.current.fitBounds(places.map(p => [p.lat,p.lng]), {padding:[24,24],maxZoom:14}); else map.current?.setView([25,70],2); }}>{fit && places.length ? t("全部站點") : t("世界全覽")}</button></div>;
+    return <div className="map-wrap"><div className="world-map" ref={holder} aria-label={t("互動世界地圖")}/>{failed && <div className="map-warning">{t("地圖暫時無法載入，仍可從下方查看走過的地方。")}</div>}<button className="map-reset button" onClick={() => { if (fit && places.length && map.current) map.current.fitBounds(places.map(p => [p.lat,p.lng]), {padding:[24,24],maxZoom:14}); else map.current?.setView([25,70],2); }}>{fit && places.length ? t("全部站點") : t("世界全覽")}</button></div>;
 }

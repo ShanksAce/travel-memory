@@ -14,15 +14,15 @@ export default function Recover() {
         const form=new FormData(event.currentTarget);
         const password=String(form.get('password')||'');
         setMessage('');setError('');
-        if(token && password!==form.get('confirm')) {setError(t("兩次新密碼不一致。"));return;}
+        if(token && password!==form.get('confirm')) {setError("兩次新密碼不一致。");return;}
         setBusy(true);
         try {
             const response=await fetch('/api/auth/recovery',{method:'POST',headers:{'Content-Type':'application/json'},
                 body:JSON.stringify(token?{action:'reset',token,password}:{action:'request',email:form.get('email')})});
             const body=await response.json() as {error?:string};
-            if(!response.ok) throw Error(body.error || t("目前無法處理，請稍後再試。"));
+            if(!response.ok) throw Error(body.error || "目前無法處理，請稍後再試。");
             if(token) window.location.replace('/signin?reset=1');
-            else setMessage(t("若此電子郵件已註冊，你將收到重設連結。"));
+            else setMessage("若此電子郵件已註冊，你將收到重設連結。");
         } catch(e) {setError((e as Error).message);}
         finally {setBusy(false);}
     }

@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { cookies } from 'next/headers';
+import type { AuthMode } from './auth-navigation';
 
 export type AppUser = {
     userId: string;
@@ -120,10 +121,20 @@ export async function registerUser(name: string, email: string, password: string
     return { userId: id, displayName, email: normalizedEmail, fullName: displayName } satisfies AppUser;
 }
 
-export async function signInWithGoogle(profile: { sub?: string; email?: string; email_verified?: boolean }) {
+export async function authenticateGoogleOwner(profile: { sub?: string; email?: string; email_verified?: boolean }, mode: AuthMode) {
     const email = typeof profile.email === 'string' ? normalizeEmail(profile.email) : '';
     // Google is authoritative for verified Gmail addresses.
     if (typeof profile.sub !== 'string' || !profile.sub || profile.email_verified !== true || !/^[^\s@]{1,64}@gmail\.com$/.test(email)) return null;
+
+    // A verified Gmail can link to the existing owner. Only explicit sign-up may create one.
+    if (mode !== 'register') {
+        return database().prepare(
+            `UPDATE users SET google_sub=?
+             WHERE email=? AND (google_sub IS NULL OR google_sub=?)
+               AND NOT EXISTS (SELECT 1 FROM users WHERE email<>?)
+             RETURNING id`,
+        ).bind(profile.sub, email, profile.sub, email).first<{ id: string }>();
+    }
 
     const displayName = email.slice(0, email.indexOf('@'));
     const salt = bytesToBase64Url(crypto.getRandomValues(new Uint8Array(16)));
@@ -131,11 +142,9 @@ export async function signInWithGoogle(profile: { sub?: string; email?: string; 
     const passwordHash = bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)));
     return database().prepare(
         `INSERT INTO users(id,email,display_name,password_hash,password_salt,password_iterations,created_at,google_sub)
-         SELECT ?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM users WHERE email<>?)
-         ON CONFLICT(email) DO UPDATE SET google_sub=excluded.google_sub
-         WHERE users.google_sub IS NULL OR users.google_sub=excluded.google_sub
+         SELECT ?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM users)
          RETURNING id`,
-    ).bind(crypto.randomUUID(), email, displayName, passwordHash, salt, PASSWORD_ITERATIONS, new Date().toISOString(), profile.sub, email)
+    ).bind(crypto.randomUUID(), email, displayName, passwordHash, salt, PASSWORD_ITERATIONS, new Date().toISOString(), profile.sub)
         .first<{ id: string }>();
 }
 

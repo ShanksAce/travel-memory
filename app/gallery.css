@@ -171,6 +171,11 @@
     font-size: 17px;
     line-height: 1.47;
     letter-spacing: -.22px;
+    text-wrap: balance;
+}
+
+.hero-copy h1:lang(ko) {
+    line-height: 1.18;
 }
 
 .world-map-switch {
@@ -515,7 +520,21 @@
     }
 }
 
+@media (max-width: 410px) {
+    .site-brand:lang(en) {
+        font-size: 15px;
+    }
+
+    .site-actions:lang(en) .primary svg {
+        display: none;
+    }
+}
+
 @media (max-width: 360px) {
+    .site-brand:lang(en) svg {
+        display: none;
+    }
+
     .site-actions .primary svg {
         display: none;
     }

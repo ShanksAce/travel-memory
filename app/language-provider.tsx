@@ -10,6 +10,7 @@ export function LanguageProvider({ initialLanguage, children }: { initialLanguag
     function setLanguage(value: Language) {
         document.cookie = languageCookie + '=' + value + '; Path=/; Max-Age=31536000; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '');
         document.documentElement.lang = value;
+        document.title = translate(value, '行旅錄｜記所行，藏所感');
         setCurrentLanguage(value);
     }
     return <LanguageContext.Provider value={{ language, setLanguage }}>{children}</LanguageContext.Provider>;

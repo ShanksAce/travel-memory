@@ -1,4 +1,6 @@
 import { env } from 'cloudflare:workers';
+import { cookies } from 'next/headers';
+import { languageCookie, selectedLanguage, translate } from '../../../../lib/language';
 import { z } from 'zod';
 import { publicOrigin } from '../../../../lib/auth-config';
 import { consumePasswordReset, reservePasswordReset, expiredSessionCookie } from '../../../../lib/auth';
@@ -29,11 +31,17 @@ export async function POST(request:Request) {
             const token=await reservePasswordReset(email);
             if (token) {
                 const url=origin+'/recover#'+token;
+                const language=selectedLanguage((await cookies()).get(languageCookie)?.value);
                 const mail=await fetch('https://api.resend.com/emails',{
                     method:'POST',signal:AbortSignal.timeout(8000),
                     headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json'},
-                    body:JSON.stringify({from:env.RECOVERY_FROM_EMAIL,to:[email],subject:'行旅錄｜重設密碼',
-                        text:'請在 30 分鐘內開啟此連結重設密碼：\n'+url+'\n若你未申請，可以忽略這封信。'}),
+                    body:JSON.stringify({from:env.RECOVERY_FROM_EMAIL,to:[email],
+                        subject:translate(language,'行旅錄｜重設密碼'),
+                        text:[
+                            translate(language,'請在 30 分鐘內開啟下方連結，重新設定密碼。'),
+                            url,
+                            translate(language,'如果你沒有申請重設密碼，請忽略這封信。'),
+                        ].join('\n\n')}),
                 }).catch(()=>null);
                 if (!mail?.ok) console.warn('Password reset email delivery failed');
             }

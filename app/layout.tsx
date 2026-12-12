@@ -9,7 +9,7 @@ import { cookies } from "next/headers";
 import { selectedTheme } from "../lib/appearance";
 export async function generateMetadata(): Promise<Metadata> {
     const language = selectedLanguage((await cookies()).get(languageCookie)?.value);
-    return { title: translate(language, "行旅錄｜記所行，藏所感"), description: translate(language, "收藏世界足跡與旅行回憶，期待下一次出發。"), icons: { icon: "/favicon.svg", shortcut: "/favicon.svg" } };
+    return { title: translate(language, "行旅錄｜記所行，藏所感"), description: translate(language, "在地圖上記下足跡，在字裡行間重溫旅途，也為下一次出發留一頁。"), icons: { icon: "/favicon.svg", shortcut: "/favicon.svg" } };
 }
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
     const store = await cookies();

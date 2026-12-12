@@ -287,6 +287,6 @@ export default function WorldGlobe({ places, onSelect, flightTarget, presentatio
             <button type="button" aria-label={t("縮小地球")} onClick={()=>move(0,0,-.26)}><Minus size={17}/></button>
             <button type="button" aria-label={t("重設地球視角")} onClick={()=>{view.current=initial;repaint.current();}}><RotateCcw size={16}/></button>
         </div>
-        {failed && <p className="globe-warning">{t("地球圖資暫時無法顯示，你仍可從下方開啟旅行紀錄。")}</p>}
+        {failed && <p className="globe-warning">{t("地球影像暫時無法顯示，仍可從下方翻閱旅行紀錄。")}</p>}
     </div>;
 }

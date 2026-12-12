@@ -16,6 +16,11 @@ body {
     line-height: 1.47;
 }
 
+html:lang(ko) body {
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+}
+
 button,input,select,textarea {
     font: inherit;
 }
@@ -917,10 +922,12 @@ button:disabled {
 }
 
 .empty-state h3 {
+    text-wrap: balance;
     margin: 18px 0 8px;
 }
 
 .empty-state p {
+    text-wrap: pretty;
     font-size: 14px;
     max-width: 380px;
     margin-bottom: 22px;
