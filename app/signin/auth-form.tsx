@@ -1,7 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
-import Link from 'next/link';
+import { useState, type ComponentPropsWithoutRef, type FormEvent } from 'react';
 import { ChevronDown, Globe, LoaderCircle } from 'lucide-react';
 import { authPath, type AuthMode } from '../../lib/auth-navigation';
 import LanguageSelect from '../language-select';
@@ -15,6 +14,12 @@ type AuthFormProps = {
     google: boolean;
     notice?: string;
 };
+
+// In production vinext's Link intercepts the click before its router loads.
+// Keep these links usable even if client-side routing fails.
+function AuthLink({ href, children, ...props }: ComponentPropsWithoutRef<'a'>) {
+    return <a href={href} {...props}>{children}</a>;
+}
 
 function GoogleIcon() {
     return <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true">
@@ -56,12 +61,12 @@ export default function AuthForm({ mode, returnTo, google, notice }: AuthFormPro
 
     return <main className={styles.page}>
         <header className={styles.toolbar}>
-            <Link className={styles.brand} href="/" prefetch={false} aria-label={t('行旅錄首頁')}>
+            <AuthLink className={styles.brand} href="/" aria-label={t('行旅錄首頁')}>
                 {t('行旅錄')}
-            </Link>
-            <Link className={styles.guest} href="/" prefetch={false}>
+            </AuthLink>
+            <AuthLink className={styles.guest} href="/">
                 {t('訪客模式')}
-            </Link>
+            </AuthLink>
             <div className={styles.language}>
                 <Globe size={17} aria-hidden/>
                 <LanguageSelect compact/>
@@ -74,9 +79,9 @@ export default function AuthForm({ mode, returnTo, google, notice }: AuthFormPro
                 <h1 id="auth-title">{login ? t('歡迎回來') : t('建立帳號')}</h1>
                 <p>
                     {login ? t('還沒有帳號？') : t('已經有帳號？')}
-                    <Link href={authPath(login ? 'register' : 'login', returnTo)}>
+                    <AuthLink href={authPath(login ? 'register' : 'login', returnTo)}>
                         {login ? t('立即註冊') : t('返回登入')}
-                    </Link>
+                    </AuthLink>
                 </p>
             </header>
             {notice && !error && <p className={styles.notice} role="status">{t(notice)}</p>}
@@ -89,7 +94,7 @@ export default function AuthForm({ mode, returnTo, google, notice }: AuthFormPro
                     <input name="email" type="email" autoComplete="email" maxLength={254} required placeholder="you@example.com"/>
                 </label>
                 <PasswordField id={`${mode}-password`} className={styles.password} label={t('密碼')} name="password"
-                    labelAction={login && <Link href="/recover">{t('忘記密碼')}</Link>}
+                    labelAction={login && <AuthLink href="/recover">{t('忘記密碼')}</AuthLink>}
                     autoComplete={login ? 'current-password' : 'new-password'} minLength={10} maxLength={128}
                     required placeholder={login ? t('請輸入密碼') : t('至少 10 個字元')}/>
                 {error && <div className={styles.error} role="alert">{t(error)}</div>}
