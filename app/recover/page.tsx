@@ -1,5 +1,6 @@
 'use client';
 
+import { Globe } from 'lucide-react';
 import LanguageSelect from '../language-select';
 import { useLanguage } from '../language-provider';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -26,7 +27,15 @@ export default function Recover() {
         } catch(e) {setError((e as Error).message);}
         finally {setBusy(false);}
     }
-    return <main className="settings-page recovery-page"><a className="text-button" href="/signin">{t("← 返回登入")}</a><h1>{t("重設密碼")}</h1><LanguageSelect/>
+    return <main className="settings-page recovery-page">
+        <div className="recovery-toolbar">
+            <a className="text-button" href="/signin">{t("← 返回登入")}</a>
+            <div className="icon-button recovery-language">
+                <Globe size={20} strokeWidth={1.7} aria-hidden />
+                <LanguageSelect compact />
+            </div>
+        </div>
+        <h1>{t("重設密碼")}</h1>
         <form className="panel" onSubmit={submit}>
             {token ? <><PasswordField className="field" label={t("新密碼")} name="password" required minLength={10} maxLength={128} autoComplete="new-password"/><PasswordField className="field" label={t("確認新密碼")} name="confirm" required minLength={10} maxLength={128} autoComplete="new-password"/></> :
                 <label className="field">{t("電子郵件")}<input name="email" type="email" maxLength={254} required autoComplete="email"/></label>}
