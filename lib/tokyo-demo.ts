@@ -1,4 +1,5 @@
-import type { Itinerary, Trip } from './model';
+import { z } from 'zod';
+import { day, daysBetween, type Itinerary, type Trip } from './model.ts';
 
 const id = 'demo-tokyo-route-2026';
 export const tokyoTrip: Trip = {
@@ -35,3 +36,26 @@ export const tokyoStops: Itinerary[] = days.flatMap((stops,d) => stops.map(
         transport_mode,transport_minutes,note,cost:0,
     })
 ));
+
+export function offsetDay(start: string, days: number) {
+    return new Date(Date.parse(start + 'T00:00:00Z') + days * 86400000).toISOString().slice(0,10);
+}
+
+const templateInput = z.object({
+    start:day.refine(value => value <= '9999-12-29'),
+    copyId:z.string().uuid(),
+});
+
+// One copy per explicit save. Reusing the request ID on a network retry is safe.
+export function tokyoCopy(payload:unknown, owner:string) {
+    const {start,copyId} = templateInput.parse(payload);
+    const id = 'tokyo-' + owner + '-' + copyId;
+    const trip:Trip = {
+        ...tokyoTrip, id, start_date:start, end_date:offsetDay(start,2), created_at:new Date().toISOString(),
+    };
+    const stops = tokyoStops.map((stop,index)=>({
+        ...stop, id:id + '-' + index, trip_id:id,
+        date:offsetDay(start,daysBetween(tokyoTrip.start_date,stop.date)),
+    }));
+    return {trip,stops};
+}

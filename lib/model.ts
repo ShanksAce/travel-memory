@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { readTransport } from './transport.ts';
+import { footprintIdentity } from './footprints.ts';
 export const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(s => { const d = new Date(s + 'T12:00:00Z'); return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; }, '日期無效');
 const required = z.string().trim().min(1, '請填寫必要欄位').max(160);
 export const tripInput = z.object({ title: required, country: required, city: required, start_date: day, end_date: day, description: z.string().max(3000).default('') }).refine(x => x.end_date >= x.start_date, '回程日期不能早於出發日期').refine(x => (Date.parse(x.end_date) - Date.parse(x.start_date)) / 86400000 <= 365, '每趟旅行最多 366 天');
@@ -88,4 +89,7 @@ export function status(t: Trip, now = today()) { return now < t.start_date ? '�
 export function travelDays(trips: Trip[], now = today()) { const dates = new Set<string>(); for (const t of trips)
     for (let d = t.start_date; d <= t.end_date && d <= now; d = new Date(Date.parse(d + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10))
         dates.add(d); return dates.size; }
-export function stats(data: Data, now = today()) { const visited = data.places.filter(p => p.date <= now); return { countries: new Set(visited.map(p => p.country.trim())).size, cities: new Set(visited.map(p => p.country.trim() + '/' + p.city.trim())).size, days: travelDays(data.trips, now), photos: data.photos.length }; }
+export function stats(data: Data, now = today()) {
+    const visits = data.places.filter(p => p.date <= now).map(p => footprintIdentity(p.country,p.city));
+    return { countries: new Set(visits.map(p => p.region)).size, cities: new Set(visits.map(p => p.key)).size, days: travelDays(data.trips, now), photos: data.photos.length };
+}

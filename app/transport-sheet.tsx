@@ -7,6 +7,24 @@ import type { Place, Itinerary } from '../lib/model';
 import { readTransport, routeEndpoint, tokyoRouteOptions, routeModes, formatRouteDistance, type RouteMode, type RouteOption, type SavedTransport } from '../lib/transport';
 import { transitDirections } from '../lib/directions';
 
+export function PriorTransport({ plan }: { plan: SavedTransport | null }) {
+    const { t, language } = useLanguage();
+    if (!plan?.review) return null;
+    const { option } = plan;
+    return <div className="helper">
+        <p>{t('路段已變更，請重新確認交通方式與時間。')}</p>
+        <details>
+            <summary>{t('查看原路段的交通紀錄')}</summary>
+            <p>{[
+                option.label && t(option.label),
+                option.minutes != null && t('{count} 分鐘', { count: option.minutes }),
+                option.distanceMeters != null && formatRouteDistance(option.distanceMeters, language),
+            ].filter(Boolean).join(' · ')}</p>
+            {option.steps.map((step, i) => <p key={i}>{plan.source === 'demo' ? t(step.detail) : step.detail}</p>)}
+        </details>
+    </div>;
+}
+
 export default function TransportSheet({ from, to, stop, demo, canQuery, onClose, onSave }: {
     from:Place; to:Place; stop:Itinerary; demo:boolean; canQuery:boolean; onClose:()=>void;
     onSave:(mode:string, plan:SavedTransport)=>Promise<void>;
@@ -14,9 +32,9 @@ export default function TransportSheet({ from, to, stop, demo, canQuery, onClose
     const { language, t } = useLanguage();
     const ref=useRef<HTMLDialogElement>(null);
     const stored=readTransport(stop.transport_plan);
-    const saved=stored?.from===routeEndpoint(from)&&stored.to===routeEndpoint(to) ? stored : null;
+    const saved=stored && !stored.review && stored.from===routeEndpoint(from)&&stored.to===routeEndpoint(to) ? stored : null;
     const isExample=demo&&from.name==='上野站'&&to.name==='淺草寺';
-    const [tab,setTab]=useState<'routes'|'manual'>(saved?.source==='manual'?'manual':'routes');
+    const [tab,setTab]=useState<'routes'|'manual'>(saved?.source==='manual'||(stored?.review&&!isExample)?'manual':'routes');
     const initialMode = (Object.keys(routeModes) as RouteMode[]).find(key=>routeModes[key]===stop.transport_mode) || 'TRANSIT';
     const [mode,setMode]=useState<RouteMode>(initialMode);
     const [selected,setSelected]=useState(()=>Math.max(0,tokyoRouteOptions[initialMode].findIndex(p=>p.label===saved?.option.label)));
@@ -56,6 +74,7 @@ export default function TransportSheet({ from, to, stop, demo, canQuery, onClose
         <header><h2 id="transport-title">{t("交通方式")}</h2><button type="button" className="icon-button" aria-label={t("關閉交通方式")} onClick={onClose} disabled={busy}><X size={20}/></button></header>
         <div className="transport-body">
             <div className="transport-endpoints"><strong>{isExample ? t(from.name) : from.name}</strong><ArrowRight size={16}/><strong>{isExample ? t(to.name) : to.name}</strong></div>
+            <PriorTransport plan={stored}/>
             <nav className="row" aria-label={t("交通面板")}><button className={'button'+(tab==='routes'?' primary':'')} aria-pressed={tab==='routes'} disabled={busy} onClick={()=>setTab('routes')}>{t("路線方案")}</button><button className={'button'+(tab==='manual'?' primary':'')} aria-pressed={tab==='manual'} disabled={busy} onClick={()=>setTab('manual')}>{t("自行註記")}</button></nav>
             {message && <p role="status">{t(message)}</p>}
             {tab==='routes' && <>
@@ -75,7 +94,7 @@ export default function TransportSheet({ from, to, stop, demo, canQuery, onClose
                 {isExample&&!live && <button className="button primary" disabled={busy} onClick={()=>void save(routeModes[mode],options[selected],'demo')}>{t("儲存所選方案")}</button>}
             </>}
             {tab==='manual' && <form className="transport-query" onSubmit={manual}>
-                <label className="field">{t("交通方式")}<select name="mode" defaultValue={stop.transport_mode || "大眾運輸"}>{["大眾運輸","步行","開車","計程車","單車","飛機","其他"].map(m=><option key={m} value={m}>{t(m)}</option>)}</select></label>
+                <label className="field">{t("交通方式")}<select name="mode" required defaultValue={stored?.review ? '' : stop.transport_mode || "大眾運輸"}>{stored?.review && <option value="" disabled>{t("選擇交通方式")}</option>}{["大眾運輸","步行","開車","計程車","單車","飛機","其他"].map(m=><option key={m} value={m}>{t(m)}</option>)}</select></label>
                 <label className="field">{t("預估時間（分鐘）")}<input name="minutes" type="number" min={0} max={1440} defaultValue={stop.transport_minutes ?? ''}/></label>
                 <label className="field">{t("距離（公里，選填）")}<input name="distance" type="number" min={0} max={40000} step="0.001" defaultValue={saved?.option.distanceMeters!=null?saved.option.distanceMeters/1000:''}/></label>
                 <label className="field">{t("上車、下車與轉乘備註")}<textarea name="instructions" rows={3} maxLength={350} defaultValue={saved?.source==='manual'?saved.option.steps[0]?.detail:''}/></label>

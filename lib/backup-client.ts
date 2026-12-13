@@ -1,41 +1,78 @@
 'use client';
 
 import type { Data } from './model';
-import { backupSchema, maxBackupBytes } from './backup';
+import { guestSnapshot, updateGuest } from './guest';
+import { addGuestBackup, buildArchive, readArchive, type BackupProgress } from './backup-archive.ts';
+import { maxBackupBytes } from './backup.ts';
 
-export async function exportAccountBackup(tripId?:string) {
+export async function readBackupData(guest:boolean) {
+    if (guest) return (await guestSnapshot()).data;
     const response=await fetch('/api/data');
     if(!response.ok) throw Error('無法讀取旅行資料，請重新登入後再試。');
-    const data=await response.json() as Data;
-    if(tripId) {
-        data.trips=data.trips.filter(trip=>trip.id===tripId);
-        if(!data.trips.length) throw Error('找不到這趟旅行。');
-        data.places=data.places.filter(row=>row.trip_id===tripId);
-        data.diaries=data.diaries.filter(row=>row.trip_id===tripId);
-        data.itinerary=data.itinerary.filter(row=>row.trip_id===tripId);
-        data.tasks=data.tasks.filter(row=>row.trip_id===tripId);
-        data.photos=data.photos.filter(row=>row.trip_id===tripId);
-    }
-    const photos=[];
-    let total=0;
-    for (const photo of data.photos) {
+    return await response.json() as Data;
+}
+
+function selectTrip(data:Data,tripId?:string):Data {
+    if(!tripId)return data;
+    const trips=data.trips.filter(trip=>trip.id===tripId);
+    if(!trips.length) throw Error('找不到這趟旅行。');
+    const belongs=(row:{trip_id:string})=>row.trip_id===tripId;
+    return {trips,places:data.places.filter(belongs),diaries:data.diaries.filter(belongs),
+        tasks:data.tasks.filter(belongs),itinerary:data.itinerary.filter(belongs),photos:data.photos.filter(belongs)};
+}
+
+export async function downloadFullBackup({guest,tripId,progress}:{
+    guest:boolean;tripId?:string;progress?:BackupProgress;
+}) {
+    const local=guest?await guestSnapshot():null;
+    const data=selectTrip(local?.data??await readBackupData(false),tripId);
+    const blob=await buildArchive(data,async photo=>{
+        if(local) {
+            const file=local.files[photo.id];
+            if(!file) throw Error('照片檔案遺失，請先檢查訪客備份。');
+            return file;
+        }
         const image=await fetch('/api/photos/'+encodeURIComponent(photo.id));
         if(!image.ok) throw Error('有照片無法下載，請稍後重新備份。');
-        const bytes=new Uint8Array(await image.arrayBuffer());
-        total+=bytes.length;
-        if(total>maxBackupBytes*.75) throw Error('照片超過單份備份上限，可分趟備份，或匯出文字並另存原始照片。');
-        let binary='';
-        for(let i=0;i<bytes.length;i+=8192) binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
-        photos.push({...photo,base64:btoa(binary)});
-    }
-    return {format:'travel-memory-backup-v1',exported_at:new Date().toISOString(),...data,photos};
+        return image.blob();
+    },progress);
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement('a');
+    link.href=url;
+    link.download='travel-memory-'+new Date().toISOString().slice(0,10)+'.tmbackup';
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
-export async function restoreAccountBackup(file:File) {
-    if(file.size>maxBackupBytes) throw Error('單次還原上限 32 MB。');
-    const result=backupSchema.safeParse(JSON.parse(await file.text()));
-    if(!result.success) throw Error('備份格式無效或缺少照片原始檔。');
-    const response=await fetch('/api/backup',{method:'POST',headers:{'Content-Type':'application/json'},body:file});
-    const data=await response.json() as {error?:string;duplicate?:boolean;trips?:number};
-    if(!response.ok) throw Error(data.error||'無法還原備份。');
-    return data;
+
+type RestoreResult={duplicate?:boolean;trips?:number};
+async function send<T>(path:string,init:RequestInit) {
+    const response=await fetch('/api/backup'+path,init);
+    const result=await response.json() as T & {error?:string};
+    if(!response.ok) throw Error(result.error||'無法還原備份。');
+    return result;
+}
+
+export async function restoreFullBackup(file:File,guest:boolean,progress?:BackupProgress):Promise<RestoreResult> {
+    // Keep the original server-side digest for previously restored v1 files.
+    const legacy=await file.slice(0,4).text()!=='TM02';
+    const post={method:'POST',headers:{'Content-Type':'application/json'}};
+    if(!guest && legacy && file.size<=maxBackupBytes) return send('',{...post,body:file});
+    const backup=await readArchive(file);
+    if(guest) {
+        let duplicate=false;
+        await updateGuest(state=>{
+            duplicate=!addGuestBackup(state,backup);
+            return state;
+        });
+        return {duplicate,trips:backup.index.trips.length};
+    }
+    const body=JSON.stringify(backup.index);
+    const plan=await send<{digest:string;missing:number[];duplicate?:boolean}>('?phase=prepare',{...post,body});
+    if(plan.duplicate) return {duplicate:true};
+    for(const [i,index] of plan.missing.entries()) {
+        progress?.(i+1,plan.missing.length);
+        const params=new URLSearchParams({index:String(index),digest:plan.digest,hash:backup.index.photos[index].sha256});
+        await send('?'+params,{method:'PUT',body:backup.files[index]});
+    }
+    return send('',{...post,body});
 }

@@ -1,7 +1,7 @@
 'use client';
 import { useLanguage } from './language-provider';
 import { formatPhotoSource } from '../lib/language';
-import { useState, useEffect, useRef, type FormEvent } from 'react';
+import { useCallback, useState, useEffect, useRef, type FormEvent } from 'react';
 import { Compass, Plane, MapPin, Camera, BookOpen, Plus, ArrowUpRight, ArrowLeft, CalendarDays, ChevronRight, Check, CheckCircle2, Trash2, Pencil, X, Download, Search, Heart, LoaderCircle, ListChecks, LogOut, Settings2, Upload, ArrowRight } from 'lucide-react';
 import WorldMap from './world-map';
 import WorldGlobe from './world-globe';
@@ -9,15 +9,19 @@ import TripReplay from './trip-replay';
 import CountryFootprints from './country-footprints';
 import Avatar from './avatar';
 import StopSearch from './stop-search';
-import TransportSheet from './transport-sheet';
-import { readTransport, routeEndpoint, formatRouteDistance } from '../lib/transport';
+import TransportSheet, { PriorTransport } from './transport-sheet';
+import { readTransport, formatRouteDistance } from '../lib/transport';
 import { transportModes, type Itinerary, type Place } from '../lib/model';
 import { timelineDays } from '../lib/timeline';
-import {guestData, guestAction, guestUpload, exportGuest, importGuest, type GuestPhoto} from '../lib/guest';
+import {guestData, guestAction, guestUpload, importGuest, type GuestPhoto} from '../lib/guest';
+import { downloadFullBackup } from '../lib/backup-client';
+import TokyoPreview from './tokyo-preview';
 import TravelTimeline from './travel-timeline';
 import { photoNeedsReview } from '../lib/timeline';
 import { type Data, type Trip, type Photo, emptyData, daysBetween, status, stats, today } from '../lib/model';
 import { cities } from '../lib/cities';
+import { locatedFootprint } from '../lib/footprints';
+import FootprintFields from './footprint-fields';
 const cover = 'https://upload.wikimedia.org/wikipedia/commons/d/dc/Skyscrapers_of_Shinjuku_2009_January_%28revised%29.jpg';
 type View = 'world' | 'trips' | 'photos' | 'diaries';
 type Entity = 'trip' | 'place' | 'diary' | 'itinerary' | 'task' | 'photo';
@@ -55,6 +59,7 @@ export default function TravelApp({ user, showTokyoDemo = false }: {
     const { language, t: tr } = useLanguage();
     const [data, setData] = useState<Data>(emptyData), [view, setView] = useState<View>('world'), [selected, setSelected] = useState<string | null>(null), [detailTab, setDetailTab] = useState('plan'), [loading, setLoading] = useState(true), [error, setError] = useState(''), [message, setMessage] = useState(''), [busy, setBusy] = useState(false), [modal, setModal] = useState<Modal>(null), [search, setSearch] = useState(''), [filter, setFilter] = useState('全部'), [albumTrip, setAlbumTrip] = useState(''), [group, setGroup] = useState('date'), [photo, setPhoto] = useState<Photo | null>(null), [clock, setClock] = useState(today()), [uploadProgress, setUploadProgress] = useState('');
     const [guestCount, setGuestCount] = useState(0);
+    const [previewTokyo,setPreviewTokyo] = useState(showTokyoDemo);
     useEffect(()=>{if(user) void guestData().then(d=>setGuestCount(d.trips.length)).catch(()=>{});},[user]);
     const [reviewOnly, setReviewOnly] = useState(false);
     const [planDate, setPlanDate] = useState(''), [pinItem, setPinItem] = useState<Itinerary | null>(null), [focusedPlace, setFocusedPlace] = useState<string | null>(null);
@@ -70,16 +75,19 @@ export default function TravelApp({ user, showTokyoDemo = false }: {
     } | null>(null);
     const trip = data.trips.find(t => t.id === selected), summary = stats(data, clock);
     const next = data.trips.filter(t => t.end_date >= clock).sort((a, b) => a.start_date.localeCompare(b.start_date))[0];
-    const load = async () => { setError(''); try {
-        setData(user ? await request('/api/data') : await guestData());
-    }
-    catch (e) {
-        setError((e as Error).message);
-    }
-    finally {
-        setLoading(false);
-    } };
-    useEffect(() => { if(showTokyoDemo && !user) { void guestAction({action:'seed'}).then(result=>{openTrip(result.id!);return load();}).catch(e=>{setError((e as Error).message);setLoading(false);}); } else void load(); const timer = setInterval(() => setClock(today()), 60000); return () => clearInterval(timer); }, []);
+    const load = useCallback(async () => {
+        try {
+            setData(user ? await request('/api/data') : await guestData());
+            setError('');
+            return true;
+        } catch (e) {
+            setError((e as Error).message);
+            return false;
+        } finally {
+            setLoading(false);
+        }
+    }, [user]);
+    useEffect(() => { void load(); const timer = setInterval(() => setClock(today()), 60000); return () => clearInterval(timer); }, [load]);
     useEffect(() => { if (message) {
         const t = setTimeout(() => setMessage(''), 4500);
         return () => clearTimeout(t);
@@ -97,7 +105,7 @@ export default function TravelApp({ user, showTokyoDemo = false }: {
     else
         confirmDialog.current?.close(); }, [pendingDelete]);
     const dataRef = useRef(data);
-    dataRef.current = data;
+    useEffect(()=>{ dataRef.current = data; }, [data]);
     useEffect(() => { const context = (document as any).modelContext; if (!context?.registerTool)
         return; const controller = new AbortController(); const register = async () => { try {
         await context.registerTool({ name: 'list_travel_memories', title: '查看旅行手帳', description: 'Read the signed-in user’s saved trips and visit statistics. This does not modify records.', inputSchema: { type: 'object', properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true, untrustedContentHint: true }, execute(input: unknown) { if (input === null || typeof input !== 'object' || Object.keys(input).length)
@@ -119,18 +127,13 @@ export default function TravelApp({ user, showTokyoDemo = false }: {
         return;
     } setError(''); setModal({ entity, tripId, ...extra }); }
     async function action(payload: unknown) { if (!user) return guestAction(payload); return request('/api/actions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }); }
-    async function seed() { if (!requireLogin())
-        return; setBusy(true); try {
-        await action({ action: 'seed' });
-        await load();
+    async function saveTokyo(data:{start:string;copyId:string}) {
+        const result = await action({action:'seed',data});
+        if (!await load()) throw Error('行程已儲存，請重新載入。');
+        setPreviewTokyo(false);
+        openTrip(result.id);
         setMessage(tr("示範旅行已加入，可以自由編輯或刪除。"));
     }
-    catch (e) {
-        setError((e as Error).message);
-    }
-    finally {
-        setBusy(false);
-    } }
     async function save(e: FormEvent<HTMLFormElement>) {
         e.preventDefault();
         if (!modal || busy)
@@ -140,10 +143,9 @@ export default function TravelApp({ user, showTokyoDemo = false }: {
         delete fields.trip_id;
         const values: any = { ...fields };
         if (modal.entity === 'place') {
-            const city = cities.find(c => c[0] === String(values.city).trim() && c[1] === String(values.country).trim());
             values.name = values.city;
-            values.lat = city?.[2] ?? 0;
-            values.lng = city?.[3] ?? 0;
+            values.lat = Number(fields.lat);
+            values.lng = Number(fields.lng);
         }
         if (modal.entity === 'itinerary') {
             values.cost = Number(values.cost || 0);
@@ -231,7 +233,13 @@ export default function TravelApp({ user, showTokyoDemo = false }: {
         create('trip');
         return;
     } photoDay.current = date; fileInput.current?.click(); }
-    async function exportData() { if (!user) { try { const blob=new Blob([JSON.stringify(await exportGuest())],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="guest-travel-backup.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000); } catch(e){setError((e as Error).message);} return; } const blob = new Blob([JSON.stringify({ exported_at: new Date().toISOString(), note: tr("這份檔案含所有文字紀錄和照片清單，原始照片請另外下載。"), ...data }, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'travel-memory-' + clock + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
+    async function exportData() {
+        setBusy(true);
+        setError('');
+        try { await downloadFullBackup({guest:true}); }
+        catch (e) { setError((e as Error).message); }
+        finally {setBusy(false);}
+    }
     const matchingTrips = data.trips.filter(t => (t.title + t.country + t.city).toLowerCase().includes(search.toLowerCase()) && (filter === '全部' || status(t, clock) === filter));
     const tripPhotos = data.photos.filter(p => p.trip_id === (trip?.id || albumTrip) || (!trip && !albumTrip));
     const filteredPhotos = tripPhotos.filter(p => (!reviewOnly || photoNeedsReview(p, data.trips.find(t => t.id === p.trip_id))) && ((p.country || '') + (p.region || '') + p.city + p.caption + p.filename + p.date).toLowerCase().includes(search.toLowerCase()));
@@ -251,10 +259,7 @@ export default function TravelApp({ user, showTokyoDemo = false }: {
     const transportIndex = activeDay?.itinerary.findIndex(item=>item.id===transportStop) ?? -1;
     const fromStop = route[transportIndex-1], toStop = route[transportIndex];
     const selectedTransportStop = activeDay?.itinerary[transportIndex];
-    const visitedCities = data.places.flatMap(p => {
-        const city = cities.find(c => c[0] === p.city && c[1] === p.country);
-        return city ? [{...p,name:p.city,lat:city[2],lng:city[3]}] : [];
-    });
+    const visitedCities = data.places.map(locatedFootprint).filter((point): point is Place => point !== null);
     const routePoints = route.filter((point): point is Place => point !== null);
     const numbers = Object.fromEntries(route.flatMap((point,i) => point ? [[point.id,i+1]] : []));
     function diaryList() { return <><div className="toolbar"><p>{tr("有些風景，值得用文字再走一次。")}</p><button className="button primary" onClick={() => create('diary')}><Plus size={16}/>{tr("寫一篇日記")}</button></div><div className="diary-grid">{visibleDiaries.map(d => <article className="diary-card" key={d.id}><div className="diary-meta"><span>{moods[d.mood]} {tr(d.mood)}</span><time>{d.date}</time></div><h3>{d.title}</h3><p className="diary-body">{d.body}</p><footer><button className="text-button" onClick={() => openTrip(d.trip_id)}><MapPin size={14}/>{data.trips.find(t => t.id === d.trip_id)?.title}</button><Actions onEdit={() => create('diary', d.trip_id, { record: d })} onDelete={() => setPendingDelete({ entity: 'diary', record: d })}/></footer></article>)}</div>{!visibleDiaries.length && (search
@@ -315,7 +320,7 @@ export default function TravelApp({ user, showTokyoDemo = false }: {
                     setBusy(true);
                     setError('');
                     try {
-                        const count = await importGuest(user.email);
+                        const count = await importGuest(user.email, title => window.confirm(tr('「{title}」的帳號版本已變更或無法核對。要保留原有內容，並將訪客旅行另存為副本嗎？取消後可稍後重試。', { title })));
                         setGuestCount(0);
                         await load();
                         setMessage(tr("{count} 趟訪客旅行已匯入帳號。", { count }));
@@ -328,7 +333,7 @@ export default function TravelApp({ user, showTokyoDemo = false }: {
             </div>}
             {!user && <div className="guest-banner">
                 <span><strong>{tr("訪客模式")}</strong> {tr("· 紀錄僅儲存在此瀏覽器。")}</span>
-                <button className="text-button" onClick={() => void exportData()}>{tr("匯出備份")}</button>
+                <button className="text-button" disabled={busy} onClick={() => void exportData()}>{tr("匯出備份")}</button>
             </div>}
             {error && !modal && !pendingDelete && <div className="error-banner" role="alert">{tr(error)}<button onClick={() => void load()}>{tr("重新載入")}</button></div>}
             {loading ? <div className="loading"><LoaderCircle className="spin"/>{tr("正在打開你的行旅錄…")}</div> : <>
@@ -350,7 +355,7 @@ export default function TravelApp({ user, showTokyoDemo = false }: {
                         </div>
                         {datedVisits.length > 0 && <div className="place-chips" aria-label={tr("到訪足跡")}>
                             {datedVisits.map(p => <button key={p.id} onClick={() => openTrip(p.trip_id)}>
-                                <MapPin size={14} aria-hidden="true"/>{p.country} · {p.city}
+                                <MapPin size={14} aria-hidden="true"/>{p.country} · {p.city}{!locatedFootprint(p) && ' · ' + tr('待定位')}
                             </button>)}
                         </div>}
                         <dl className="world-stats" aria-label={tr("旅行統計")}>
@@ -386,7 +391,7 @@ export default function TravelApp({ user, showTokyoDemo = false }: {
                                     <p>{tr("讓行程、足跡、照片和日記，陪你把這趟旅程說完整。")}</p>
                                     <div className="row">
                                         <button className="button primary" onClick={() => create('trip')}>{tr("建立第一趟旅行")}</button>
-                                        <button className="text-button" onClick={seed} disabled={busy}>{tr("載入東京範本")} <ChevronRight size={16}/></button>
+                                        <button className="text-button" onClick={()=>setPreviewTokyo(true)} disabled={busy}>{tr("預覽東京範本")} <ChevronRight size={16}/></button>
                                     </div>
                                 </div>
                             </article>}
@@ -394,7 +399,7 @@ export default function TravelApp({ user, showTokyoDemo = false }: {
                     </section>
                     <CountryFootprints data={data} today={clock} openTrip={openTrip}/>
                 </>}
-        {view === 'trips' && !trip && <><div className="toolbar"><div className="segmented">{["全部", "即將出發", "旅行中", "回憶收藏"].map(f => <button className={filter === f ? 'on' : ''} key={f} onClick={() => setFilter(f)}>{tr(f)}</button>)}</div><SearchBox value={search} set={setSearch} placeholder={tr("搜尋旅行、城市…")}/></div>{!matchingTrips.length && (search || filter !== "全部") && <p className="muted" role="status">{tr("沒有符合的旅行，試試其他關鍵字或篩選條件。")}</p>}{tripCards(matchingTrips)}{data.trips.length === 0 && <button className="text-button demo-button" disabled={busy} onClick={seed}>{tr("載入範例旅行，試著走一遍")}</button>}</>}
+        {view === 'trips' && !trip && <><div className="toolbar"><div className="segmented">{["全部", "即將出發", "旅行中", "回憶收藏"].map(f => <button className={filter === f ? 'on' : ''} key={f} onClick={() => setFilter(f)}>{tr(f)}</button>)}</div><SearchBox value={search} set={setSearch} placeholder={tr("搜尋旅行、城市…")}/></div>{!matchingTrips.length && (search || filter !== "全部") && <p className="muted" role="status">{tr("沒有符合的旅行，試試其他關鍵字或篩選條件。")}</p>}{tripCards(matchingTrips)}<button className="text-button demo-button" disabled={busy} onClick={()=>setPreviewTokyo(true)}>{tr("預覽東京範本")}</button></>}
         {view === 'photos' && !trip && <><SearchBox value={search} set={setSearch} placeholder={tr("搜尋城市、日期、照片說明…")}/>{photoGallery()}</>}
         {view === 'diaries' && !trip && <><SearchBox value={search} set={setSearch} placeholder={tr("搜尋日記內容…")}/>{diaryList()}</>}
             {trip && <><div className="detail-heading"><button className="text-button" onClick={() => navigate('trips')}><ArrowLeft size={16}/>{tr("返回所有旅行")}</button><div className="detail-title"><div><span className="pill">{tr(status(trip, clock))}</span><h1>{trip.title}</h1><p><MapPin size={16}/>{trip.country} · {trip.city}<span>／</span>{trip.start_date} — {trip.end_date}<span>／</span>{tr("{count} 天", { count: daysBetween(trip.start_date, trip.end_date) + 1 })}</p></div><div className="row"><button className="button" onClick={()=>setReplayOpen(true)}>{tr("重溫旅程")}</button><Actions onEdit={() => create('trip', trip.id, { record: trip })} onDelete={() => setPendingDelete({ entity: 'trip', record: trip })}/></div></div>{trip.description && <p className="trip-description">{trip.description}</p>}</div><div className="detail-tabs">{[['timeline', tr("旅行時間軸"), CalendarDays], ['plan', tr("每日行程"), ListChecks], ['places', tr("旅行足跡"), MapPin], ['photos', tr("旅行相簿"), Camera], ['diaries', tr("心情日記"), BookOpen]].map(([id, label, Icon]: any) => <button key={id} className={detailTab === id ? 'active' : ''} onClick={() => { setDetailTab(id); setSearch(''); }}><Icon size={18}/>{label}</button>)}</div>
@@ -410,7 +415,23 @@ export default function TravelApp({ user, showTokyoDemo = false }: {
                 <p className="helper" aria-live="polite">{pinItem ? tr("在地圖上點選「{stop}」的位置。", { stop: pinItem.title }) : tr("點一下地圖就能加一站。虛線標示先後順序，交通時間可以自己填。")}</p></div>
                 <section className="day-card route-stop-list" aria-label={tr("當日站點")}>{activeDay.itinerary.map((item,index) => {
                     const place = route[index], previous = route[index-1];
-                    return <div key={item.id}>{index>0 && <div className="route-leg-links"><button className="route-leg text-button" onClick={()=>{if(previous && place)setTransportStop(item.id);else create('itinerary',trip.id,{record:item});}}>↓ {tr(item.transport_mode || "選擇交通方案")}{item.transport_minutes != null ? ' · '+tr("{count} 分鐘", { count: item.transport_minutes }) : " " + tr("· 時間未填")} ›</button>{previous&&place&&(()=>{const saved=readTransport(item.transport_plan);return saved?.from===routeEndpoint(previous)&&saved.to===routeEndpoint(place)?<small>{tr(saved.option.label)}{saved.option.distanceMeters!=null?' · '+formatRouteDistance(saved.option.distanceMeters, language):''}{saved.source==='demo'?tr("（示範）"):''}</small>:null;})()}</div>}<div id={'route-stop-'+item.id} className={'plan-row'+(focusedPlace===item.id?' route-stop-active':'')}><time>{item.time || tr("彈性")}</time><div><span className="category">{tr(item.category)}</span><h3><span className="route-stop-number">{index+1}</span> {item.title}</h3>{item.address && <p className="helper">{item.address}</p>}{item.note && <p>{item.note}</p>}{item.cost > 0 && <small>{tr("預估 NT${amount}", { amount: item.cost.toLocaleString(language) })}</small>}
+                    const saved = readTransport(item.transport_plan);
+                    return <div key={item.id}>{index > 0 && <div className="route-leg-links">
+                        <button className="route-leg text-button" onClick={() => {
+                            if (previous && place) setTransportStop(item.id);
+                            else create('itinerary', trip.id, { record: item });
+                        }}>
+                            ↓ {saved?.review ? tr("交通待重新確認") : <>
+                                {tr(item.transport_mode || "選擇交通方案")}
+                                {item.transport_minutes != null ? ' · ' + tr("{count} 分鐘", { count: item.transport_minutes }) : " " + tr("· 時間未填")}
+                            </>} ›
+                        </button>
+                        {saved && !saved.review && <small>
+                            {tr(saved.option.label)}
+                            {saved.option.distanceMeters != null ? ' · ' + formatRouteDistance(saved.option.distanceMeters, language) : ''}
+                            {saved.source === 'demo' ? tr("（示範）") : ''}
+                        </small>}
+                    </div>}<div id={'route-stop-'+item.id} className={'plan-row'+(focusedPlace===item.id?' route-stop-active':'')}><time>{item.time || tr("彈性")}</time><div><span className="category">{tr(item.category)}</span><h3><span className="route-stop-number">{index+1}</span> {item.title}</h3>{item.address && <p className="helper">{item.address}</p>}{item.note && <p>{item.note}</p>}{item.cost > 0 && <small>{tr("預估 NT${amount}", { amount: item.cost.toLocaleString(language) })}</small>}
                         <div className="row daily-actions"><button className="text-button" onClick={() => create('diary', trip.id, {record:{date:item.date,title:item.title}})}>{tr("記下這一站")}</button><button className="text-button" disabled={busy} onClick={() => uploadClick(item.date)}>{tr("加照片")}</button><button className="text-button" onClick={() => { if (place) { setFocusedPlace(place.id); setPinItem(null); } else setPinItem(item); dailyMap.current?.scrollIntoView({block:'nearest'}); }}>{place ? tr("地圖定位") : tr("在地圖標記")}</button></div>
                     </div><Actions onEdit={() => create('itinerary', trip.id, {record:item})} onDelete={() => setPendingDelete({entity:'itinerary',record:item})}/></div></div>;
                 })}{<button className="blank-day" onClick={() => create('itinerary', trip.id, {record:{date:activeDay.date}})}>{tr("＋ 新增一站")}</button>}</section></div>
@@ -418,11 +439,12 @@ export default function TravelApp({ user, showTokyoDemo = false }: {
                 {activeDay.photos.length > 0 && <div className="photo-grid">{activeDay.photos.map(p => <button key={p.id} className="photo-card" onClick={() => setPhoto(p)}><img loading="lazy" src={(p as GuestPhoto).local_url || '/api/photos/'+p.id} alt={p.caption || p.filename}/></button>)}</div>}
                 {!activeDay.diaries.length && !activeDay.photos.length && <p>{tr("這一天還是空白。從行程裡選一站，放張照片或寫幾句話吧。")}</p>}</section>
             </section><aside><section className="panel prep-card"><h2><ListChecks size={19}/>{tr("出發準備")}</h2><div className="prep-number">{tripTasks.length ? Math.round(tripTasks.filter(t => t.done).length / tripTasks.length * 100) : 0}<span>%</span></div><progress max={tripTasks.length || 1} value={tripTasks.filter(t => t.done).length}/><p>{tr("已完成 {done} / {total} 項", { done: tripTasks.filter(t => t.done).length, total: tripTasks.length })}</p>{tripTasks.map(t => <div className="task-row" key={t.id}><button className={t.done ? 'task checked' : 'task'} disabled={busy} onClick={() => toggleTask(t)}><span className="checkbox">{!!t.done && <Check size={13}/>}</span>{t.title}</button><button className="icon-button" aria-label={tr("刪除準備項目「{task}」", { task: t.title })} onClick={() => setPendingDelete({ entity: 'task', record: t })}><X size={14}/></button></div>)}<button className="text-button" onClick={() => create('task')}><Plus size={16}/>{tr("新增準備項目")}</button></section><section className="budget-card"><span>{tr("旅行預算")}</span><strong>NT$ {data.itinerary.filter(p => p.trip_id === trip.id).reduce((n, p) => n + p.cost, 0).toLocaleString(language)}</strong><p>{tr("加總各站的預估花費，以新台幣計算。")}</p></section></aside></div>}
-            {detailTab === 'places' && <><div className="toolbar"><p>{tr("在這裡記下哪天走過哪座城、哪個國家。想記一家店或一處風景，請加到「每日行程」。")}</p><button className="button primary" onClick={() => create('place')}><Plus size={16}/>{tr("新增足跡")}</button></div><div className="panel"><WorldMap places={visitedCities.filter(p => p.trip_id === trip.id)} fit/></div><div className="places-list">{data.places.filter(p => p.trip_id === trip.id).map(p => <div key={p.id} className="place-row"><MapPin /><div><h3>{p.country} · {p.city}</h3><p>{p.date}</p></div><Actions onEdit={() => create('place', trip.id, { record: p })} onDelete={() => setPendingDelete({ entity: 'place', record: p })}/></div>)}</div></>}
+            {detailTab === 'places' && <><div className="toolbar"><p>{tr("在這裡記下哪天走過哪座城、哪個國家。想記一家店或一處風景，請加到「每日行程」。")}</p><button className="button primary" onClick={() => create('place')}><Plus size={16}/>{tr("新增足跡")}</button></div><div className="panel"><WorldMap places={visitedCities.filter(p => p.trip_id === trip.id)} fit/></div><div className="places-list">{data.places.filter(p => p.trip_id === trip.id).map(p => <div key={p.id} className="place-row"><MapPin /><div><h3>{p.country} · {p.city}</h3><p>{p.date}</p>
+                {!locatedFootprint(p) && <button className="text-button" onClick={()=>create('place',trip.id,{record:p})}>{tr('待定位')} · {tr('在地圖上定位')}</button>}</div><Actions onEdit={() => create('place', trip.id, { record: p })} onDelete={() => setPendingDelete({ entity: 'place', record: p })}/></div>)}</div></>}
             {detailTab === 'photos' && photoGallery()}{detailTab === 'diaries' && diaryList()}</>}
         </>}
     <footer className="app-footer"><span>{tr("行旅錄 · 記所行，藏所感")}</span><a href="https://commons.wikimedia.org/wiki/File:Skyscrapers_of_Shinjuku_2009_January_(revised).jpg" target="_blank" rel="noreferrer">{tr("東京照片：Morio / Wikimedia Commons · CC BY-SA 3.0（版面裁切）")}</a></footer></main>
-    {trip && fromStop && toStop && selectedTransportStop && <TransportSheet key={selectedTransportStop.id} from={fromStop} to={toStop} stop={selectedTransportStop} demo={showTokyoDemo || trip.id === 'demo-tokyo-route-2026'} canQuery={!!user} onClose={()=>setTransportStop(null)} onSave={async(mode,plan)=>{
+    {trip && fromStop && toStop && selectedTransportStop && <TransportSheet key={selectedTransportStop.id} from={fromStop} to={toStop} stop={selectedTransportStop} demo={trip.id.startsWith('tokyo-') || trip.id === 'demo-tokyo-route-2026'} canQuery={!!user} onClose={()=>setTransportStop(null)} onSave={async(mode,plan)=>{
         await action({action:'save',entity:'itinerary',id:selectedTransportStop.id,trip_id:trip.id,data:{...selectedTransportStop,transport_mode:mode,transport_minutes:plan.option.minutes,transport_plan:JSON.stringify(plan)}});
         setTransportStop(null); await load(); setMessage(tr("已儲存站間交通。"));
     }}/>}
@@ -430,6 +452,7 @@ export default function TravelApp({ user, showTokyoDemo = false }: {
         setReplayOpen(false);setPlanDate(date);setPinItem(null);setFocusedPlace(stopId || null);setDetailTab('plan');
         if(stopId) requestAnimationFrame(()=>document.getElementById('route-stop-'+stopId)?.scrollIntoView({block:'nearest'}));
     }}/>}
+    {previewTokyo && !loading && <TokyoPreview onClose={()=>setPreviewTokyo(false)} onSave={saveTokyo}/>}
     <input type="file" hidden multiple accept="image/jpeg,image/png,image/webp" ref={fileInput} onChange={e => void upload(e.target.files)}/>
     {(message || uploadProgress) && <div className="toast" role="status">{busy ? <LoaderCircle className="spin" size={18}/> : <CheckCircle2 size={18}/>} {uploadProgress || message}</div>}
     <dialog ref={dialog} className="form-dialog" onCancel={e => { if (busy)
@@ -463,9 +486,9 @@ function Fields({ modal, trips }: {
     const date = () => field('date', tr("日期"), 'date', r.date || t?.start_date || today(), modal.entity === 'photo' ? {} : { min: t?.start_date, max: t?.end_date });
     return <div className="fields">{modal.entity !== 'trip' && <label className="field">{tr("所屬旅行")}<select name="trip_id" value={tripId} onChange={e => setTripId(e.target.value)} disabled={!!r.id} required>{trips.map(t => <option key={t.id} value={t.id}>{t.title}</option>)}</select>{!!r.id && <input type="hidden" name="trip_id" value={tripId}/>}</label>}
     {modal.entity === 'trip' && <>{field('title', tr("旅行名稱"), 'text', r.title || '', { placeholder: tr("例如：東京，慢慢走") })}<div className="field-pair">{field('country', tr("國家／地區"), 'text', r.country || '', { placeholder: tr("日本"), list: 'countries' })}{field('city', tr("主要城市"), 'text', r.city || '', { placeholder: tr("東京"), list: 'cities' })}</div><div className="field-pair">{field('start_date', tr("出發日期"), 'date', r.start_date || today())}{field('end_date', tr("回程日期"), 'date', r.end_date || today())}</div><label className="field">{tr("旅行備忘")}<textarea name="description" defaultValue={r.description || ''} rows={3} maxLength={3000} placeholder={tr("這趟旅行，你最期待什麼？")}/></label></>}
-    {modal.entity === 'place' && <><div className="field-pair">{field('country', tr("國家／地區"), 'text', r.country || t?.country || '', { list: 'countries' })}{field('city', tr("城市"), 'text', r.city || t?.city || '', { list: 'cities' })}</div>{date()}</>}
+    {modal.entity === 'place' && <><FootprintFields key={tripId} record={modal.record} trip={t}/>{date()}</>}
     {modal.entity === 'diary' && <><div className="field-pair">{date()}<label className="field">{tr("今天的心情")}<select name="mood" defaultValue={r.mood || '開心'}>{Object.keys(moods).map(m => <option key={m} value={m}>{tr(m)}</option>)}</select></label></div>{field('title', tr("日記標題"), 'text', r.title || '', { placeholder: tr("替這一刻取個名字") })}<label className="field">{tr("日記內容")}<textarea name="body" defaultValue={r.body || ''} rows={7} required maxLength={12000} placeholder={tr("寫下照片裡看不見的事，像那天的風，還有當時的心情……")}/></label></>}
-    {modal.entity === 'itinerary' && <><div className="field-pair">{date()}{field('time', tr("時間（選填）"), 'time', r.time || '', { required: false })}</div><label className="field">{tr("類型")}<select name="category" defaultValue={r.category || "景點"}>{["景點", "交通", "住宿", "美食", "其他"].map(v => <option key={v} value={v}>{tr(v)}</option>)}</select></label>{field('title', tr("這一站的名稱"), 'text', r.title || '', { placeholder: tr("例如：淺草散步") })}<StopSearch key={tripId} city={t?.city} lat={r.lat} lng={r.lng} address={r.address}/><div className="field-pair"><label className="field">{tr("從上一站怎麼來")}<select name="transport_mode" defaultValue={r.transport_mode || ''}><option value="">{tr("未指定")}</option>{transportModes.map(mode=><option key={mode} value={mode}>{tr(mode)}</option>)}</select></label>{field('transport_minutes',tr("從上一站過來約需幾分鐘"),'number',r.transport_minutes ?? '',{required:false,min:0,max:1440,step:1})}</div>{field('cost', tr("預估花費（新台幣）"), 'number', r.cost || 0, { min: 0, max: 10000000, step: 1 })}<label className="field">{tr("備忘")}<textarea name="note" defaultValue={r.note || ''} maxLength={3000} rows={3} placeholder={tr("住宿地址、交通方式、訂位資訊…")}/></label></>}
+    {modal.entity === 'itinerary' && <><div className="field-pair">{date()}{field('time', tr("時間（選填）"), 'time', r.time || '', { required: false })}</div><label className="field">{tr("類型")}<select name="category" defaultValue={r.category || "景點"}>{["景點", "交通", "住宿", "美食", "其他"].map(v => <option key={v} value={v}>{tr(v)}</option>)}</select></label>{field('title', tr("這一站的名稱"), 'text', r.title || '', { placeholder: tr("例如：淺草散步") })}<StopSearch key={tripId} city={t?.city} lat={r.lat} lng={r.lng} address={r.address}/><PriorTransport plan={readTransport(r.transport_plan)}/><div className="field-pair"><label className="field">{tr("從上一站怎麼來")}<select name="transport_mode" defaultValue={r.transport_mode || ''}><option value="">{tr("未指定")}</option>{transportModes.map(mode=><option key={mode} value={mode}>{tr(mode)}</option>)}</select></label>{field('transport_minutes',tr("從上一站過來約需幾分鐘"),'number',r.transport_minutes ?? '',{required:false,min:0,max:1440,step:1})}</div>{field('cost', tr("預估花費（新台幣）"), 'number', r.cost || 0, { min: 0, max: 10000000, step: 1 })}<label className="field">{tr("備忘")}<textarea name="note" defaultValue={r.note || ''} maxLength={3000} rows={3} placeholder={tr("住宿地址、交通方式、訂位資訊…")}/></label></>}
     {modal.entity === 'task' && field('title', tr("準備項目"), 'text', r.title || '', { placeholder: tr("例如：訂機票、確認護照、買網卡") })}
     {modal.entity === 'photo' && <>{date()}{field('city', tr("城市／分類"), 'text', r.city || '', { list: 'cities' })}{field('country',tr("國家／地區（選填）"),'text',r.country || '',{required:false})}{field('region',tr("行政區（選填）"),'text',r.region || '',{required:false})}<label className="field">{tr("照片說明")}<textarea name="caption" defaultValue={r.caption || ''} rows={3} maxLength={1000}/></label><p className="helper">{tr("原始資訊為「{source}」。修改分類不會更動原始照片。", { source: formatPhotoSource(language, r.source || "") })}</p></>}
     <datalist id="cities">{cities.map(c => <option key={c[0]} value={c[0]}/>)}</datalist><datalist id="countries">{Array.from(new Set(cities.map(c => c[1]))).map(c => <option key={c} value={c}/>)}</datalist></div>;

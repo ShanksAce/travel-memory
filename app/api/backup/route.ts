@@ -1,5 +1,42 @@
 import { ApiError, bucket, checkOrigin, db, failure, identity } from '../../../lib/server';
-import { backupSchema, decodeBackupPhoto, maxBackupBytes } from '../../../lib/backup';
+import { archiveSchema, backupSchema, checksum, decodeBackupPhoto, maxBackupBytes, maxPhotoBytes, photoMetadata, restorePrefix, typeOfPhoto } from '../../../lib/backup';
+
+// A retry reuses its verified bytes. A different user or image never shares the same object key.
+function photoKey(userId:string,digest:string,index:number,hash:string,type:string) {
+    return `${userId}/backup/${digest}/${index}-${hash}.${type.split('/')[1]}`;
+}
+
+async function stagedPhotos(userId:string,digest:string) {
+    const sizes=new Map<string,number>();
+    let cursor:string|undefined;
+    do {
+        const page=await bucket().list({prefix:`${userId}/backup/${digest}/`,cursor});
+        for(const object of page.objects) sizes.set(object.key,object.size);
+        cursor=page.truncated?page.cursor:undefined;
+    } while(cursor);
+    return sizes;
+}
+
+export async function PUT(request:Request) {
+    try {
+        checkOrigin(request);
+        const user=await identity();
+        const query=new URL(request.url).searchParams;
+        const digest=query.get('digest')||'',position=query.get('index')||'',hash=query.get('hash')||'';
+        if(!/^[0-9a-f]{64}$/.test(digest) || !/^[0-9a-f]{64}$/.test(hash) || !/^\d{1,3}$/.test(position))
+            throw new ApiError(400,'找不到備份內容。');
+        const size=Number(request.headers.get('content-length'));
+        if(!Number.isInteger(size) || size<1 || size>maxPhotoBytes)
+            throw new ApiError(413,'每張照片上限 12 MB。');
+        const bytes=await request.arrayBuffer();
+        const type=typeOfPhoto(new Uint8Array(bytes));
+        if(bytes.byteLength!==size || !type || await checksum(bytes)!==hash)
+            throw new ApiError(400,'備份中的照片內容或大小不符。');
+        const key=photoKey(user.userId,digest,Number(position),hash,type);
+        await bucket().put(key,bytes,{httpMetadata:{contentType:type}});
+        return Response.json({ok:true});
+    } catch(error) {return failure(error);}
+}
 
 export async function POST(request:Request) {
     const uploaded: string[]=[];
@@ -22,17 +59,32 @@ export async function POST(request:Request) {
         raw+=decoder.decode();
         let json:unknown;
         try {json=JSON.parse(raw);} catch {throw new ApiError(400,'無法讀取備份 JSON。');}
-        const parsed=backupSchema.safeParse(json);
+        const archive=archiveSchema.safeParse(json);
+        const parsed=archive.success?archive:backupSchema.safeParse(json);
         if(!parsed.success) throw new ApiError(400,'備份格式無效或缺少照片原始檔。');
         const data=parsed.data;
-        let photos;
-        try {photos=data.photos.map(photo=>({photo,bytes:decodeBackupPhoto(photo)}));}
-        catch {throw new ApiError(400,'備份包含無效的照片。');}
-        const digestBytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(data)));
-        const digest=Array.from(new Uint8Array(digestBytes),b=>b.toString(16).padStart(2,'0')).join('');
+        const digest=await checksum(new TextEncoder().encode(JSON.stringify(data)).buffer);
         const previous=()=>db().prepare('SELECT digest FROM backup_restores WHERE user_id=? AND digest=?').bind(user.userId,digest).first();
-        if(await previous()) return Response.json({ok:true,duplicate:true});
+        const prefix=restorePrefix(digest);
+        const seen=await previous();
+        // Older JSON restores used unrelated UUIDs. Keep their original deduplication rule.
+        // D1 limits pattern length for LIKE/GLOB. This is a literal prefix.
+        const live='SELECT id FROM trips WHERE user_id=? AND instr(id,?)=1 LIMIT 1';
+        const hasCopy=()=>db().prepare(live).bind(user.userId,prefix).first();
+        if(seen && (!archive.success || await hasCopy()))
+            return Response.json({ok:true,duplicate:true});
+        if(data.format==='travel-memory-backup-v2') {
+            const sizes=await stagedPhotos(user.userId,digest);
+            const missing=data.photos.flatMap((p,i)=>sizes.get(photoKey(user.userId,digest,i,p.sha256,p.content_type))===p.size?[]:[i]);
+            if(new URL(request.url).searchParams.get('phase')==='prepare')
+                return Response.json({digest,missing});
+            if(missing.length) throw new ApiError(400,'備份格式無效或缺少照片原始檔。');
+        }
         const statements=[db().prepare('INSERT INTO backup_restores(user_id,digest) VALUES(?,?)').bind(user.userId,digest)];
+        // Release an obsolete guard only in the same transaction as the new restore.
+        // A concurrent retry that has already restored a trip keeps its guard.
+        if(seen) statements.unshift(db().prepare('DELETE FROM backup_restores WHERE user_id=? AND digest=? AND NOT EXISTS ('+live+')')
+            .bind(user.userId,digest,user.userId,prefix));
         const ids=new Map<string,string>();
         function insert(table:string, record:Record<string,string|number|null|undefined>) {
             const cols=Object.keys(record);
@@ -40,18 +92,24 @@ export async function POST(request:Request) {
                 .bind(...Object.values(record).map(value=>value??null)));
         }
         for(const {id,...trip} of data.trips) {
-            const newId=crypto.randomUUID();
+            const newId=(archive.success?prefix:'')+crypto.randomUUID();
             ids.set(id,newId);
             insert('trips',{...trip,id:newId,user_id:user.userId});
         }
         for(const table of ['places','diaries','itinerary','tasks'] as const)
             for(const row of data[table]) insert(table,{...row,id:crypto.randomUUID(),trip_id:ids.get(row.trip_id)!});
-        for(const {photo,bytes} of photos) {
-            const {base64,...row}=photo;
-            const id=crypto.randomUUID(), key=user.userId+'/'+id;
-            await bucket().put(key,bytes,{httpMetadata:{contentType:row.content_type}});
-            uploaded.push(key);
-            insert('photos',{...row,id,trip_id:ids.get(row.trip_id)!,object_key:key});
+        for(const [i,photo] of data.photos.entries()) {
+            const id=crypto.randomUUID();
+            let key=user.userId+'/'+id;
+            if('sha256' in photo) key=photoKey(user.userId,digest,i,photo.sha256,photo.content_type);
+            else {
+                let bytes;
+                try {bytes=decodeBackupPhoto(photo);}
+                catch {throw new ApiError(400,'備份包含無效的照片。');}
+                await bucket().put(key,bytes,{httpMetadata:{contentType:photo.content_type}});
+                uploaded.push(key);
+            }
+            insert('photos',{...photoMetadata.parse(photo),id,trip_id:ids.get(photo.trip_id)!,object_key:key});
         }
         commitUncertain=true;
         try {await db().batch(statements);}
@@ -61,7 +119,7 @@ export async function POST(request:Request) {
             if(exists) return Response.json({ok:true,trips:data.trips.length});
             const restored=await previous();
             commitUncertain=false;
-            if(restored) {
+            if(restored && (!seen || await hasCopy())) {
                 if(uploaded.length) await bucket().delete(uploaded);
                 return Response.json({ok:true,duplicate:true});
             }

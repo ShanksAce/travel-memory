@@ -1,8 +1,27 @@
+import { backupMessages } from './backup-messages.ts';
+import { guestMessages } from './guest-messages.ts';
+import { legMessages } from './leg-messages.ts';
+
 // The Traditional Chinese source is the lookup key. Keep names, dates and other user data in placeholders.
 type English = string | { readonly one: string; readonly other: string };
 type Message = readonly [zhHans: string, en: English, ja: string, ko: string];
 
 export const messages: Readonly<Record<string, Message>> = {
+    ...backupMessages,
+    ...guestMessages,
+    ...legMessages,
+    "待定位": ["待定位","Not yet pinned","位置未設定","위치 미지정"],
+    "在地圖上定位": ["在地图上标记","Pin on map","地図で位置を指定","지도에 표시"],
+    "收起地圖": ["收起地图","Hide map","地図を閉じる","지도 접기"],
+    "搜尋城市": ["搜索城市","Find city","都市を検索","도시 검색"],
+    "可以先儲存，補上位置後就會顯示在地圖上。": ["可以先保存，标记位置后就会显示在地图上。","You can save now and pin this city on the map later.","先に保存して、後から地図に位置を指定できます。","먼저 저장해도 돼요. 위치를 지정하면 지도에 표시돼요."],
+    "點選地圖，或將城市與國家名稱送至 Photon 搜尋。": ["点选地图，或将城市和国家名称发送给 Photon 搜索。","Tap the map or send the city and country names to Photon to search.","地図をタップするか、都市名と国名を Photon に送って検索できます。","지도를 누르거나 도시와 국가 이름을 Photon에 보내 검색하세요."],
+    "找不到城市，請在地圖上點選位置。": ["没找到这座城市，请在地图上点选位置。","City not found. Tap the map to pin it.","都市が見つかりません。地図上で位置を指定してください。","도시를 찾지 못했어요. 지도에서 위치를 눌러 주세요."],
+    "預覽東京範本": ["预览东京示例","Preview the Tokyo trip","東京の旅をプレビュー","도쿄 여행 미리 보기"],
+    "東京三日 · 13 站": ["东京三日 · 13 站","Tokyo in 3 days · 13 stops","東京3日間・13か所","도쿄 3일 · 13곳"],
+    "行程已儲存，請重新載入。": ["行程已保存，请刷新页面。","Your trip is saved. Reload to see it.","旅を保存しました。ページを再読み込みしてください。","여행을 저장했어요. 페이지를 새로 고쳐 주세요."],
+    "範本預覽不會加入你的旅行或足跡。": ["预览不会添加旅行或足迹。","Previewing won’t add a trip or mark places as visited.","プレビューだけでは旅や足跡に追加されません。","미리 보기만 하면 내 여행이나 발자취에 추가되지 않아요."],
+    "另存為我的行程": ["保存为我的行程","Save as my trip","自分の旅として保存","내 여행으로 저장"],
     "介面與地圖語言": ["界面与地图语言","App and map language","アプリと地図の言語","앱 및 지도 언어"],
     "設定": ["设置","Settings","設定","설정"],
     "設定分類": ["设置分类","Settings menu","設定メニュー","설정 메뉴"],
@@ -392,6 +411,17 @@ export const messages: Readonly<Record<string, Message>> = {
     "即時交通查詢暫時失敗，請改用 Google Maps。": ["暂时无法查询实时路线，请使用 Google 地图。","Live directions are unavailable right now. Try Google Maps.","現在ルートを検索できません。Google マップをご利用ください。","지금은 실시간 경로를 검색할 수 없어요. Google 지도를 이용해 주세요."],
     "上野站": ["上野站","Ueno Station","上野駅","우에노역"],
     "淺草寺": ["浅草寺","Sensō-ji","浅草寺","센소지"],
+    "壽壽喜園 淺草本店": ["寿寿喜园 浅草本店","Suzukien Asakusa","壽々喜園 浅草本店","스즈키엔 아사쿠사 본점"],
+    "合羽橋道具街": ["合羽桥道具街","Kappabashi Kitchen Street","かっぱ橋道具街","갓파바시 도구 거리"],
+    "東京晴空塔": ["东京晴空塔","Tokyo Skytree","東京スカイツリー","도쿄 스카이트리"],
+    "上野恩賜公園": ["上野恩赐公园","Ueno Park","上野恩賜公園","우에노 공원"],
+    "東京國立博物館": ["东京国立博物馆","Tokyo National Museum","東京国立博物館","도쿄 국립박물관"],
+    "阿美橫丁": ["阿美横丁","Ameyoko Market","アメ横","아메요코 시장"],
+    "秋葉原站 電氣街口": ["秋叶原站 电器街出口","Akihabara Station · Electric Town Exit","秋葉原駅 電気街口","아키하바라역 전자상가 출구"],
+    "明治神宮": ["明治神宫","Meiji Shrine","明治神宮","메이지 진구"],
+    "竹下通": ["竹下通","Takeshita Street","竹下通り","다케시타 거리"],
+    "表參道 Hills": ["表参道之丘","Omotesando Hills","表参道ヒルズ","오모테산도 힐즈"],
+    "澀谷十字路口": ["涩谷十字路口","Shibuya Scramble Crossing","渋谷スクランブル交差点","시부야 스크램블 교차로"],
     "手動日期／旅行地點": ["手动填写的日期和旅行地点","Manually entered date and trip location","手入力の日付・旅の場所","직접 입력한 날짜와 여행지"],
     "旅行日期／旅行地點": ["旅行日期和地点","Trip date and location","旅の日付・場所","여행 날짜와 장소"],
     "EXIF 拍攝日期": ["照片拍摄日期（EXIF）","Date taken (EXIF)","撮影日（EXIF）","촬영일(EXIF)"],

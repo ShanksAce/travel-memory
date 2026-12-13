@@ -9,11 +9,13 @@ export const routeOptionSchema = z.object({
 });
 export const savedTransportSchema = z.object({
     from:z.string().max(230), to:z.string().max(230), source:z.enum(['demo','manual']), option:routeOptionSchema,
+    review:z.literal(true).optional(),
 });
 export type RouteOption = z.infer<typeof routeOptionSchema>;
 export type SavedTransport = z.infer<typeof savedTransportSchema>;
 export function routeEndpoint(stop:{name:string;lat:number;lng:number}) {return JSON.stringify([stop.name,stop.lat,stop.lng]);}
 export function readTransport(value?:string) {
+    if (!value) return null;
     try { const result=savedTransportSchema.safeParse(JSON.parse(value || '')); return result.success ? result.data : null; } catch { return null; }
 }
 

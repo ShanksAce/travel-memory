@@ -29,25 +29,29 @@ export default function WorldMap({ places, onPick, onSelect, onSelectPlace, fit 
     const { language, t } = useLanguage();
     const baseLayer = useRef<Leaflet.MaplibreGL | null>(null);
     const holder = useRef<HTMLDivElement>(null), map = useRef<Leaflet.Map | null>(null), layer = useRef<Leaflet.LayerGroup | null>(null), pick = useRef(onPick), select = useRef(onSelect), selectPlace = useRef(onSelectPlace);
-    pick.current = onPick;
-    select.current = onSelect;
-    selectPlace.current = onSelectPlace;
+    useEffect(() => {
+        pick.current = onPick;
+        select.current = onSelect;
+        selectPlace.current = onSelectPlace;
+    }, [onPick, onSelect, onSelectPlace]);
     const [ready, setReady] = useState(false), [failed, setFailed] = useState(false);
     useEffect(() => {
         let disposed = false;
+        let observer: ResizeObserver | undefined;
         import('leaflet').then(L => {
             if (disposed || !holder.current)
                 return;
-            const m = L.map(holder.current, { worldCopyJump: true, minZoom: 2, maxZoom: 18, scrollWheelZoom }).setView([25, 70], 2);
+            // The MapLibre bridge queues zoom callbacks that outlive a dismissed dialog.
+            const zoomAnimation = !holder.current.closest('dialog');
+            const m = L.map(holder.current, { worldCopyJump: true, minZoom: 2, maxZoom: 18, scrollWheelZoom, zoomAnimation }).setView([25, 70], 2);
             map.current = m;
             layer.current = L.layerGroup().addTo(m);
             m.on('click', e => pick.current?.(Number(e.latlng.lat.toFixed(5)), Number(((e.latlng.lng + 540) % 360 - 180).toFixed(5))));
             setReady(true);
-            const observer = new ResizeObserver(() => m.invalidateSize());
+            observer = new ResizeObserver(() => m.invalidateSize());
             observer.observe(holder.current);
-            (m as any)._resizeObserver = observer;
-        }).catch(() => setFailed(true));
-        return () => { disposed = true; (map.current as any)?._resizeObserver?.disconnect(); map.current?.remove(); map.current = null; baseLayer.current = null; setReady(false); };
+        }).catch(() => { if (!disposed) setFailed(true); });
+        return () => { disposed = true; observer?.disconnect(); map.current?.remove(); map.current = null; baseLayer.current = null; setReady(false); };
     }, [scrollWheelZoom]);
     useEffect(() => {
         if (!ready || !holder.current) return;
@@ -92,7 +96,7 @@ export default function WorldMap({ places, onPick, onSelect, onSelectPlace, fit 
     for (const p of places) {
         const marker = L.circleMarker([p.lat, p.lng], { radius: 8, color: '#fff', weight: 3, fillColor: focus?.id === p.id ? '#347878' : '#e58d32', fillOpacity: 1 }).addTo(layer.current);
         const label = document.createElement('span');
-        label.textContent = p.name + ' · ' + p.city;
+        label.textContent = p.name === p.city ? p.city + ' · ' + p.country : p.name + ' · ' + p.city;
         if (numbers?.[p.id]) marker.bindTooltip(String(numbers[p.id]), {permanent:true,direction:'center',className:'route-number'});
         if (!numbers?.[p.id]) marker.bindTooltip(label);
         marker.on('click', e => { L.DomEvent.stopPropagation(e); selectPlace.current?.(p); select.current?.(p.trip_id); });
@@ -100,6 +104,6 @@ export default function WorldMap({ places, onPick, onSelect, onSelectPlace, fit 
     if (activeLeg) map.current.fitBounds(activeLeg.map(p=>[p.lat,p.lng]),{padding:[35,35],maxZoom:15});
     else if (focus) map.current.setView([focus.lat, focus.lng], 15);
     else if (fit && places.length) map.current.fitBounds(L.latLngBounds(places.map(p => [p.lat, p.lng])), { padding: [24, 24], maxZoom: 14 });
-    }); }, [ready, places, fit, focus, route, numbers]);
-    return <div className="map-wrap"><div className="world-map" ref={holder} aria-label={t("互動世界地圖")}/>{failed && <div className="map-warning">{t("地圖暫時無法載入，仍可從下方查看走過的地方。")}</div>}<button className="map-reset button" onClick={() => { if (fit && places.length && map.current) map.current.fitBounds(places.map(p => [p.lat,p.lng]), {padding:[24,24],maxZoom:14}); else map.current?.setView([25,70],2); }}>{fit && places.length ? t("全部站點") : t("世界全覽")}</button></div>;
+    }); }, [ready, places, fit, focus, route, numbers, activeLeg]);
+    return <div className="map-wrap"><div className="world-map" ref={holder} aria-label={t("互動世界地圖")}/>{failed && <div className="map-warning">{t("地圖暫時無法載入，仍可從下方查看走過的地方。")}</div>}<button type="button" className="map-reset button" onClick={() => { if (fit && places.length && map.current) map.current.fitBounds(places.map(p => [p.lat,p.lng]), {padding:[24,24],maxZoom:14}); else map.current?.setView([25,70],2); }}>{fit && places.length ? t("全部站點") : t("世界全覽")}</button></div>;
 }

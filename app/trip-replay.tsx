@@ -4,7 +4,7 @@ import { useLanguage } from './language-provider';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Pause, Play, X } from 'lucide-react';
 import type { Data, Itinerary, Place, Trip } from '../lib/model';
-import { cities } from '../lib/cities';
+import { footprintIdentity } from '../lib/footprints';
 import { timelineDays } from '../lib/timeline';
 import WorldGlobe from './world-globe';
 import WorldMap from './world-map';
@@ -34,7 +34,7 @@ export default function TripReplay({ trip, data, onClose, onOpenDay }: {
     } : null;
     const frame = frames[index];
     const first = frames.map(f => f.stop).find(stop => stop?.lat != null && stop.lng != null);
-    const city = cities.find(c => c[0] === trip.city && c[1] === trip.country);
+    const city = footprintIdentity(trip.country,trip.city).center;
     const target = first ? { lat:first.lat!, lng:first.lng! } : city ? { lat:city[2], lng:city[3] } : undefined;
     const hasTarget = Boolean(target);
     const last = index >= frames.length-1;

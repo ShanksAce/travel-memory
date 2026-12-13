@@ -1,6 +1,6 @@
 {
   "name": "travel-memory",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "private": true,
   "engines": {
     "node": ">=22.13.0"
@@ -15,7 +15,7 @@
     "db:generate": "drizzle-kit generate",
     "db:local": "wrangler d1 migrations apply DB --local --config wrangler.jsonc --persist-to .wrangler/state",
     "db:remote": "wrangler d1 migrations apply DB --remote --config wrangler.jsonc",
-    "test": "node --experimental-strip-types --test tests/domain.test.ts tests/timeline.test.ts tests/google-auth.test.mjs",
+    "test": "node --experimental-strip-types --test tests/domain.test.ts tests/timeline.test.ts tests/google-auth.test.mjs tests/footprints.test.ts tests/tokyo-demo.test.ts tests/legs.test.ts tests/guest-import.test.ts tests/backup-archive.test.ts",
     "test:integration": "node tests/integration.mjs",
     "test:exif": "node tests/exif-integration.mjs",
     "typecheck": "tsc --noEmit"

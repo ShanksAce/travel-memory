@@ -1,4 +1,5 @@
 import type { Data, Photo, Trip } from './model';
+import { dayStops } from './legs.ts';
 
 export function photoNeedsReview(photo: Photo, trip?: Trip) {
     return !photo.source.includes('EXIF 拍攝日期') || photo.lat === null || photo.lng === null
@@ -20,6 +21,6 @@ export function timelineDays(data: Data, trip: Trip) {
         photos: photos.filter(p => p.date === date),
         places: places.filter(p => p.date === date),
         diaries: diaries.filter(p => p.date === date),
-        itinerary: itinerary.filter(p => p.date === date).sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99')),
+        itinerary: dayStops(itinerary.filter(p => p.date === date)),
     }));
 }

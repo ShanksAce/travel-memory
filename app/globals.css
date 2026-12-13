@@ -1724,6 +1724,35 @@ html[data-motion='reduce'] :is(button,a):active,html[data-motion='reduce'] .trip
     font-weight: 700;
 }
 
+.footprint-location {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+
+.footprint-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+}
+
+.footprint-status button {
+    margin-inline-start: auto;
+}
+
+.footprint-location .world-map {
+    height: clamp(180px, 30vh, 245px);
+}
+
+.footprint-location .helper {
+    margin: 0;
+}
+
 .stop-search {
     display: grid;
     gap: 8px;

@@ -1,8 +1,14 @@
 import { parse } from 'exifr';
+import { z } from 'zod';
 import { db, bucket, identity, ownTrip, checkOrigin, failure, ApiError } from '../../../lib/server';
 import { reversePhotoLocation } from '../../../lib/photo-location';
 import { nearestCity } from '../../../lib/cities';
 import { day } from '../../../lib/model';
+const guestPhoto = z.object({
+    import_id: z.string().uuid(), date: day, city: z.string().trim().min(1).max(160),
+    country: z.string().trim().max(160), region: z.string().trim().max(160), caption: z.string().max(1000),
+    source: z.string().max(300).optional(),
+});
 export async function POST(req: Request) {
     try {
         checkOrigin(req);
@@ -10,6 +16,7 @@ export async function POST(req: Request) {
         if (Number(req.headers.get('content-length') || 0) > 13 * 1024 * 1024)
             throw new ApiError(413, '每張照片上限 12 MB。');
         const form = await req.formData();
+        const imported = form.has('import_id') ? guestPhoto.parse(Object.fromEntries(form)) : null;
         const tripId = String(form.get('trip_id') || '');
         const trip = await ownTrip(tripId, user.userId);
         const file = form.get('file');
@@ -40,6 +47,7 @@ export async function POST(req: Request) {
             date = [taken.getFullYear(), String(taken.getMonth() + 1).padStart(2, '0'), String(taken.getDate()).padStart(2, '0')].join('-');
             source = 'EXIF 拍攝日期';
         }
+        if (imported) date = imported.date;
         day.parse(date);
         const location = form.get('lookup_region')==='1' && lat!==null && lng!==null ? await reversePhotoLocation(lat,lng) : null;
         const country = location?.country || suggested?.country || (lat===null || lng===null ? String(trip.country) : '');
@@ -52,16 +60,26 @@ export async function POST(req: Request) {
             source += '・GPS 已保留';
         if (date < String(trip.start_date) || date > String(trip.end_date))
             source += '・拍攝日期在旅行範圍外';
-        const id = crypto.randomUUID(), key = user.userId + '/' + id;
+        // Guest dates can be manual even when the original file contains an EXIF date.
+        if (imported?.source !== undefined) source = imported.source;
+        // Never derive the R2 key from a client-provided ID, even when retrying an upload.
+        const id = imported?.import_id ?? crypto.randomUUID();
+        const key = user.userId + '/' + (imported ? crypto.randomUUID() : id);
         await bucket().put(key, bytes, { httpMetadata: { contentType: type } });
         try {
-            await db().prepare('INSERT INTO photos(id,trip_id,object_key,filename,content_type,size,date,city,lat,lng,source,caption,country,region) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id, tripId, key, file.name.slice(0, 200), type, file.size, date, city.slice(0, 160), lat, lng, source, '', country.slice(0,160), region).run();
+            await db().prepare('INSERT INTO photos(id,trip_id,object_key,filename,content_type,size,date,city,lat,lng,source,caption,country,region) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+                .bind(id, tripId, key, file.name.slice(0, 200), type, file.size, date, imported?.city ?? city.slice(0, 160), lat, lng, source,
+                    imported?.caption ?? '', imported?.country ?? country.slice(0,160), imported?.region ?? region).run();
         }
         catch (e) {
+            // An interrupted D1 response may still have committed the import. Do not
+            // delete the only copy of a photo referenced by a committed journal row.
+            if (imported && await db().prepare('SELECT id FROM photos WHERE id=? AND trip_id=? AND object_key=?')
+                .bind(id, tripId, key).first()) return Response.json({ ok: true, id, date, city: imported.city, source });
             await bucket().delete(key);
             throw e;
         }
-        return Response.json({ ok: true, id, date, city, source });
+        return Response.json({ ok: true, id, date, city: imported?.city ?? city, source });
     }
     catch (e) {
         return failure(e);
