@@ -46,6 +46,7 @@
     .map :global(.map-wrap), .map :global(.world-map) { min-height: 0; height: clamp(155px, 26dvh, 245px); }
     .header, .save { padding: 14px 16px; }
     .save > * { flex: 1 1 135px; min-width: 0; }
+    .save > label { flex-basis: 9.75rem; }
     .schedule { padding: 10px; }
     .days { margin-bottom: 4px; }
 }
