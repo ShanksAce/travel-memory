@@ -31,16 +31,17 @@ Browser
 密碼處理：
 - 使用 Web Crypto PBKDF2-SHA-256。
 - 每位使用者使用獨立 16-byte random salt。
-- 目前 iteration count 為 310,000。
+- 目前 iteration count 為 100,000。
 - 資料庫不保存明文密碼。
 - 登入比較使用固定時間式 byte comparison，降低直接字串比較的 timing leakage。
 
 目前尚未實作：
-- 忘記密碼／帳號救援
-- Email ownership verification
+- 一般電子郵件帳號註冊後的信箱驗證
 - MFA / Passkey
 
 因此正式對外商用前仍需補強帳號生命週期功能。
+
+帳密及 Google 註冊都限首位擁有者。重設密碼使用限時一次性連結，依賴 Resend。Google 授權及寄信尚待正式端到端驗證。訪客資料留在 IndexedDB。勾選照片地區反查時，會將取至小數兩位的座標送到 Photon。完整備份含原始照片及可能的 GPS，應私下保管。
 
 ## 3. Session
 
@@ -119,7 +120,7 @@ R2 object key 不直接作為公開網址；照片由 authenticated API 讀取�
 - API key
 - Password
 - Session token
-- `.env*`
+- 環境檔及 .dev.vars，僅允許不含憑證的 .env.example
 
 Cloudflare CI deployment 只從 GitHub repository secrets 取得：
 - `CLOUDFLARE_API_TOKEN`
@@ -144,9 +145,9 @@ API 應回傳可理解訊息；未知錯誤只記錄 server log 並對 client �
 Production：
 ```text
 GitHub main
-→ CI verification
+→ 部署工作自行驗證型別、測試、建置（完整 CI 平行執行）
+→ 綁定資源及 D1 migration
 → Cloudflare Workers deploy
-→ D1 migration
 → Worker + D1 + R2
 ```
 
@@ -155,7 +156,7 @@ GitHub workflow 不會把 Cloudflare token 寫入 repository 或 log。
 ## 12. 尚未完成的正式商用安全項目
 
 - Email verification
-- Forgot password / account recovery
+- 正式環境密碼重設信件端到端驗收
 - MFA / Passkey
 - Production WAF / managed rate limit policy
 - Security headers 的完整 production audit

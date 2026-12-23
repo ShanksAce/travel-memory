@@ -26,6 +26,7 @@ export default defineConfig(async () => {
       cloudflare({
         viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] },
         inspectorPort: false,
+        ...(process.env.TRAVEL_TEST_STATE ? { persistState: { path: process.env.TRAVEL_TEST_STATE } } : {}),
       }),
     ],
   };

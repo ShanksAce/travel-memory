@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {writeFile,mkdir} from 'node:fs/promises';
-const base=process.env.TEST_BASE_URL||'http://127.0.0.1:5173';
+const base=process.env.TEST_BASE_URL||'http://127.0.0.1:5181';
+assert.match(base, /^http:\/\/(localhost|127\.0\.0\.1):\d+$/);
 const results=[];const check=(name,condition)=>{assert.ok(condition,name);results.push({name,passed:true});console.log('PASS',name)};
 const anonymous=await fetch(base+'/api/data');check('Anonymous API is rejected',anonymous.status===401);
 const email='integration@travel-memory.test',password='integration-test-password';
@@ -11,6 +12,10 @@ check('Reject incorrect password',badLogin.status===401);
 const login=await fetch(base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json',Origin:base},body:JSON.stringify({email,password})});
 const cookie=login.headers.getSetCookie().map(x=>x.split(';')[0]).join('; ');
 check('Login creates authenticated session cookie',login.status===200&&Boolean(cookie));
+if(process.env.TRAVEL_TEST_STATE && process.env.TEST_NO_ROUTES==='1'){
+ const transit=await fetch(base+'/api/transit',{method:'POST',headers:{Cookie:cookie,Origin:base,'Content-Type':'application/json'},body:'{}'});
+ check('Disabled Routes returns Google Maps fallback',transit.status===503 && (await transit.text()).includes('Google Maps'));
+}
 async function api(payload){const r=await fetch(base+'/api/actions',{method:'POST',headers:{Cookie:cookie,'Content-Type':'application/json',Origin:base},body:JSON.stringify(payload)});return {status:r.status,data:await r.json()}}
 const get=async()=>{const r=await fetch(base+'/api/data',{headers:{Cookie:cookie}});assert.equal(r.status,200);return r.json()};
 let tripId, restoredId;
@@ -50,12 +55,13 @@ const readback=await get();check('Reload preserves related records',readback.tri
 const snapshot={format:'travel-memory-backup-v1',trips:readback.trips.filter(t=>t.id===tripId)};
 for(const key of ['places','diaries','itinerary','tasks','photos'])
     snapshot[key]=readback[key].filter(row=>row.trip_id===tripId);
-snapshot.photos[0].base64=png.toString('base64');
+snapshot.photos[0]={...snapshot.photos[0],base64:png.toString('base64')};
 const restore=(payload, session=cookie)=>fetch(base+'/api/backup',{method:'POST',headers:{Cookie:session,Origin:base,'Content-Type':'application/json'},body:JSON.stringify(payload)});
 check('Reject anonymous backup restore',(await restore(snapshot,'')).status===401);
 const corrupt=structuredClone(snapshot);
 corrupt.photos[0].base64='dGVzdA==';
 check('Reject invalid backup photo before writing',(await restore(corrupt)).status===400);
+assert.deepEqual(await get(),readback,'Rejected restores must leave existing records unchanged');
 const restoreResponse=await restore(snapshot);
 const restored=await get();
 const known=new Set(readback.trips.map(t=>t.id));

@@ -8,6 +8,41 @@
       "when": 1789753625722,
       "tag": "0000_clean_thaddeus_ross",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1789900358000,
+      "tag": "0001_standalone_auth",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1794136767000,
+      "tag": "0002_daily_route",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1794136767001,
+      "tag": "0003_itinerary_address",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1794136767002,
+      "tag": "0004_transport_plan",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1795286770000,
+      "tag": "0005_account_backup_photo_location",
+      "breakpoints": true
     }
   ]
 }

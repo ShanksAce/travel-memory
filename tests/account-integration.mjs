@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-const base='http://localhost:5173';
+const base=process.env.TEST_BASE_URL || 'http://127.0.0.1:5181';
+assert.match(base, /^http:\/\/(localhost|127\.0\.0\.1):\d+$/);
 const original='integration-test-password', changed='integration-updated-password';
 async function login(password){const r=await fetch(base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json',Origin:base},body:JSON.stringify({email:'integration@travel-memory.test',password})});return {status:r.status,cookie:r.headers.getSetCookie().map(x=>x.split(';')[0]).join('; ')}}
 let session=await login(original);assert.equal(session.status,200);
@@ -26,6 +27,7 @@ try {
  session=await login(changed);
  if(session.status===200) assert.equal((await post({action:'password',current:changed,password:original})).status,200);
  session=await login(original);
- await post({action:'name',name:'Integration Tester'});
+ assert.equal(session.status,200,'Original password should work after cleanup');
+ assert.equal((await post({action:'name',name:'Integration Tester'})).status,200);
 }
 console.log('PASS account name persistence, validation, origin/auth protection, avatar upload/read/delete, password verification and session revocation; test credentials restored');

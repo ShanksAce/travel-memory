@@ -45,15 +45,13 @@ GitHub main
 
 ## 自動部署
 
-完成 Secrets 後，每次 merge / push 到 `main`：
+v0.3.5 推送 main 或手動觸發均會啟動部署。使用 paths-ignore 後，僅變動根目錄 *.md 或 docs/** 的推送仍跑 CI，但略過部署。修改工作流程本身會觸發部署。未經同步指示不得推送。
 
-1. 安裝 dependencies
-2. TypeScript typecheck
-3. Domain tests
-4. Vinext production build
-5. `wrangler deploy`
-6. Cloudflare 自動 provision / reuse `DB` 與 `BUCKET`
-7. 套用 `drizzle/` D1 migrations
+1. Node 24 安裝依賴。缺任一部署 Secret 時略過後續部署，須確認 Deploy Worker 步驟。
+2. 獨立執行型別檢查、單元測試及建置。CI 平行執行，整合測試不阻擋部署。
+3. 查找或建立 travel-memory-db 和 travel-memory-photos，寫入建置後的 Wrangler 設定。
+4. 以該設定套用遠端 D1 遷移，成功後才部署 Worker。
+5. 比對同一 SHA 的 CI 和部署紀錄，唯讀驗收 https://travel-memory.uniworld.workers.dev/ 。
 
 Workflow：`.github/workflows/deploy.yml`
 
@@ -84,13 +82,7 @@ import { env } from 'cloudflare:workers';
 npm run db:local
 ```
 
-正式環境：
-
-```bash
-npm run db:remote
-```
-
-Production workflow 會自動執行 remote migration。
+正式環境由已授權的部署流程使用 dist/server/wrangler.json 套用遷移。請勿在原始設定尚未綁定正式資源時手動執行。
 
 ## 第一次部署後
 
@@ -140,6 +132,7 @@ Production workflow 會自動執行 remote migration。
 
 | 變數 | 用途 |
 |---|---|
+| GOOGLE_ROUTES_API_KEY | 選用，僅登入者可查詢。啟用前確認費用、配額與服務條款 |
 | APP_ORIGIN | 固定站點來源 |
 | GOOGLE_CLIENT_ID | Google OAuth 網頁應用程式用戶端 ID |
 | GOOGLE_CLIENT_SECRET | Google OAuth 用戶端密鑰，設為 Worker Secret |
@@ -148,4 +141,4 @@ Production workflow 會自動執行 remote migration。
 
 Google OAuth 的授權重新導向 URI 為 APP_ORIGIN 加上 /api/auth/google/callback。本機測試使用忽略提交的 .dev.vars。資料庫尚未有擁有者時，可使用已驗證的 Gmail 直接註冊。已有擁有者時，首次使用相同 Gmail 登入會綁定 Google 身分。重設密碼連結 30 分鐘失效、限用一次。
 
-新程式碼上線前須先套用 0005_account_backup_photo_location.sql。帳號復原、OAuth 與寄信設定仍須各做一次實際端到端驗證。
+v0.3.4 的六份 SQL 遷移最後一份為 0005_account_backup_photo_location.sql。帳號復原、OAuth 與測試寄信已在本機實測，正式環境須獨立驗證。
