@@ -43,6 +43,27 @@
       "when": 1795286770000,
       "tag": "0005_account_backup_photo_location",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798126836658,
+      "tag": "0006_write_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798127093418,
+      "tag": "0007_stop_order",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798127419135,
+      "tag": "0008_stop_memories",
+      "breakpoints": true
     }
   ]
 }

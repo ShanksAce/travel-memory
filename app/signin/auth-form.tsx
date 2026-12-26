@@ -86,26 +86,23 @@ export default function AuthForm({ mode, returnTo, google, notice }: AuthFormPro
             </header>
             {notice && !error && <p className={styles.notice} role="status">{t(notice)}</p>}
 
-            <form className={styles.form} onSubmit={submit}>
-                {!login && <label>{t('顯示名稱')}
-                    <input name="name" autoComplete="name" maxLength={80} required placeholder={t('怎麼稱呼你？')}/>
-                </label>}
+            {login ? <form className={styles.form} onSubmit={submit}>
                 <label>{t('電子郵件')}
                     <input name="email" type="email" autoComplete="email" maxLength={254} required placeholder="you@example.com"/>
                 </label>
                 <PasswordField id={`${mode}-password`} className={styles.password} label={t('密碼')} name="password"
-                    labelAction={login && <AuthLink href="/recover">{t('忘記密碼')}</AuthLink>}
-                    autoComplete={login ? 'current-password' : 'new-password'} minLength={10} maxLength={128}
-                    required placeholder={login ? t('請輸入密碼') : t('至少 10 個字元')}/>
+                    labelAction={<AuthLink href="/recover">{t('忘記密碼')}</AuthLink>}
+                    autoComplete="current-password" minLength={10} maxLength={128}
+                    required placeholder={t('請輸入密碼')}/>
                 {error && <div className={styles.error} role="alert">{t(error)}</div>}
                 <button type="submit" className={`button primary ${styles.submit}`} disabled={busy}>
                     {busy && <LoaderCircle size={17} className="spin" aria-hidden/>}
-                    {login ? t('登入') : t('註冊')}
+                    {t('登入')}
                 </button>
-            </form>
+            </form> : <p className={styles.notice}>{t('僅限受邀的 Gmail 帳號註冊，其他人可使用訪客模式。')}</p>}
 
             {google && <>
-                <div className={styles.divider}>{t('或')}</div>
+                {login && <div className={styles.divider}>{t('或')}</div>}
                 <a className={`button ${styles.google}`} href={`/api/auth/google?${googleParams}`}>
                     <GoogleIcon/> {login ? t('Google 登入') : t('Google 註冊')}
                 </a>

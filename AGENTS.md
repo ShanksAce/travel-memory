@@ -2,7 +2,7 @@
 
 適用於本儲存庫。以繁體中文溝通，依使用者最新指示調整工作範圍。自行處理一般實作細節，遇到會影響資料、權限或發布範圍的歧義再確認。
 
-每次新任務先讀上層 Travel-Memory-Handoff.md，再讀本庫 HANDOFF.md。僅有 GitHub 副本時先查專案來源或移轉包 START_HERE.md，缺件須明示。以最新使用者指示和實際程式為準。收尾只在本機整理，未收到明確同步指令不得推送或部署。若需 High 先提醒使用者。
+每次新任務先讀專案內的 `docs/local-handoff/Travel-Memory-Handoff.md` 與 `docs/local-handoff/Travel-Memory-Semester-Final-Plan.md`，再讀本庫 HANDOFF.md。僅有 GitHub 副本時先查專案來源或移轉包 START_HERE.md，缺件須明示。以最新使用者指示和實際程式為準。收尾只在本機整理，未收到明確同步指令不得推送或部署。若需 High 先提醒使用者。
 
 ## 開始工作與跨電腦接手
 

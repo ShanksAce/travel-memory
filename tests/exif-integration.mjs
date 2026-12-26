@@ -1,3 +1,4 @@
+import { fetch } from './local-http.mjs';
 import sharp from 'sharp';
 import exifr from 'exifr'; const {parse}=exifr;
 import assert from 'node:assert/strict';

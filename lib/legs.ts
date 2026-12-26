@@ -5,7 +5,9 @@ type Incoming = Pick<Itinerary, 'transport_mode' | 'transport_minutes' | 'transp
 
 // Keep the same stable order as the day view, including stops with no fixed time.
 export function compareStops(a: Itinerary, b: Itinerary) {
-    return a.date.localeCompare(b.date) || (a.time || '99:99').localeCompare(b.time || '99:99');
+    return a.date.localeCompare(b.date) ||
+        (a.sort_order ?? Number.MAX_SAFE_INTEGER) - (b.sort_order ?? Number.MAX_SAFE_INTEGER) ||
+        (a.time || '99:99').localeCompare(b.time || '99:99');
 }
 
 function predecessors(stops: Itinerary[]) {
@@ -53,6 +55,28 @@ function pendingTransport(previous: Itinerary | undefined, stop: Itinerary, plan
         transport_mode: '', transport_minutes: null,
         transport_plan: JSON.stringify({ ...archived, review: true }),
     };
+}
+
+// The caller supplies the unmodified day and the order it displayed. A stale
+// or mixed-day request must never overwrite a newer route or drop a stop.
+export const staleOrder = '行程已更新，請重新載入後再排序。';
+export function reorderDay(stops: Itinerary[], original: string[], order: string[]) {
+    const sorted = [...stops].sort(compareStops);
+    const ids = new Map(sorted.map(s=>[s.id,s]));
+    if (sorted.length < 2 || sorted.length !== original.length || sorted.length !== order.length ||
+        new Set(order).size !== order.length || order.some(id=>!ids.has(id)) ||
+        sorted.some((s,i)=>s.id!==original[i] || s.trip_id!==sorted[0].trip_id || s.date!==sorted[0].date))
+        throw Error(staleOrder);
+    const prior = predecessors(sorted);
+    return order.map((id,sort_order) => {
+        const stop = ids.get(id)!;
+        const before = prior.get(id);
+        const after = ids.get(order[sort_order-1]);
+        const changed = before?.id !== after?.id;
+        const leg = changed && (stop.transport_mode || stop.transport_minutes != null || stop.transport_plan)
+            ? pendingTransport(before,stop,readTransport(stop.transport_plan)) : {};
+        return {...stop,...leg,sort_order};
+    });
 }
 
 /** Compare one trip before and after an insert, update or deletion. No IDs are saved in the plan. */

@@ -20,10 +20,10 @@ async function run(args, cwd=process.cwd()) {
     if (code !== 0) throw Error('Command failed: ' + args[0]);
 }
 await run([wrangler,'d1','migrations','apply','DB','--local','--config','wrangler.jsonc','--persist-to',state]);
-// Use the same Vite + local Workers runtime for previews and isolated tests.
+const built = test && process.argv.includes('--built');
 env.TRAVEL_TEST_STATE = state;
 env.NO_COLOR = '1';
-const server = spawn(process.execPath, [
+const server = spawn(process.execPath, built ? ['scripts/test-built.mjs'] : [
     'node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'
 ], {env,stdio:['ignore','pipe','inherit']});
 let ready = false;
@@ -63,6 +63,12 @@ try {
         const failed = [];
         for(const name of ['integration','exif-integration','account-integration'])
             await run([resolve('tests',name+'.mjs')],temp).catch(e=>{console.error(e.message);failed.push(name)});
+        if (!failed.length) {
+            // Only the disposable D1 instance receives a second fixture. No test HTTP endpoint.
+            const sql = "INSERT INTO users(id,email,display_name,password_hash,password_salt,password_iterations,created_at) SELECT 'fixture-b','b@travel-memory.test','B',password_hash,password_salt,password_iterations,created_at FROM users WHERE email='integration@travel-memory.test'";
+            await run([wrangler,'d1','execute','DB','--local','--config','wrangler.jsonc','--persist-to',state,'--command',sql]);
+            await run([resolve('tests','isolation.mjs')],temp);
+        }
         if(failed.length) throw Error('Failed suites: '+failed.join(', '));
     } else {
         console.log('Keep this window open. Press Ctrl+C to stop.');

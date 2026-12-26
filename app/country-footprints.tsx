@@ -5,17 +5,16 @@ import { useState } from 'react';
 import type { Data } from '../lib/model';
 import { footprintIdentity } from '../lib/footprints';
 
-export default function CountryFootprints({data, today, openTrip}: {
-    data:Data; today:string; openTrip:(id:string, tab?:'photos'|'diaries')=>void;
+export default function CountryFootprints({data, places, openTrip}: {
+    data:Data; places:Data['places']; openTrip:(id:string, tab?:'photos'|'diaries')=>void;
 }) {
     const { language, t } = useLanguage();
     const [selected,setSelected]=useState('');
     const groups=new Map<string,typeof data.places>();
-    for (const place of data.places) {
-        if (place.date>today) continue;
+    for (const place of places) {
         const country=footprintIdentity(place.country,place.city).region;
-        const places=groups.get(country) || [];
-        places.push(place);groups.set(country,places);
+        const group=groups.get(country) || [];
+        group.push(place);groups.set(country,group);
     }
     if (!groups.size) return null;
     const countryName=(key:string)=>groups.get(key)![0].country;

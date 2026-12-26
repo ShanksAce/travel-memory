@@ -1,5 +1,6 @@
+import { mediaLease, checkSpace, throttle } from '../../../lib/write-limits';
 import { ApiError, bucket, checkOrigin, db, failure, identity } from '../../../lib/server';
-import { archiveSchema, backupSchema, checksum, decodeBackupPhoto, maxBackupBytes, maxPhotoBytes, photoMetadata, restorePrefix, typeOfPhoto } from '../../../lib/backup';
+import { archiveSchema, backupSchema, checksum, decodeBackupPhoto, maxBackupBytes, maxPhotoBytes, photoMetadata, remapStops, restorePrefix, typeOfPhoto } from '../../../lib/backup';
 
 // A retry reuses its verified bytes. A different user or image never shares the same object key.
 function photoKey(userId:string,digest:string,index:number,hash:string,type:string) {
@@ -18,9 +19,11 @@ async function stagedPhotos(userId:string,digest:string) {
 }
 
 export async function PUT(request:Request) {
+    let release: (() => Promise<void>) | undefined;
     try {
         checkOrigin(request);
         const user=await identity();
+        await throttle('backup:'+user.userId,90);
         const query=new URL(request.url).searchParams;
         const digest=query.get('digest')||'',position=query.get('index')||'',hash=query.get('hash')||'';
         if(!/^[0-9a-f]{64}$/.test(digest) || !/^[0-9a-f]{64}$/.test(hash) || !/^\d{1,3}$/.test(position))
@@ -33,17 +36,21 @@ export async function PUT(request:Request) {
         if(bytes.byteLength!==size || !type || await checksum(bytes)!==hash)
             throw new ApiError(400,'備份中的照片內容或大小不符。');
         const key=photoKey(user.userId,digest,Number(position),hash,type);
+        release=await mediaLease(user.userId);
+        await checkSpace(user.userId,bytes.byteLength,1,key);
         await bucket().put(key,bytes,{httpMetadata:{contentType:type}});
         return Response.json({ok:true});
-    } catch(error) {return failure(error);}
+    } catch(error) {return failure(error);} finally {await release?.();}
 }
 
 export async function POST(request:Request) {
+    let release: (() => Promise<void>) | undefined;
     const uploaded: string[]=[];
     let commitUncertain=false;
     try {
         checkOrigin(request);
         const user=await identity();
+        await throttle('backup:'+user.userId,90);
         if (Number(request.headers.get('content-length'))>maxBackupBytes) throw new ApiError(413,'單次還原上限 32 MB。');
         const reader=request.body?.getReader();
         if(!reader) throw new ApiError(400,'找不到備份內容。');
@@ -64,6 +71,7 @@ export async function POST(request:Request) {
         if(!parsed.success) throw new ApiError(400,'備份格式無效或缺少照片原始檔。');
         const data=parsed.data;
         const digest=await checksum(new TextEncoder().encode(JSON.stringify(data)).buffer);
+        release=await mediaLease(user.userId);
         const previous=()=>db().prepare('SELECT digest FROM backup_restores WHERE user_id=? AND digest=?').bind(user.userId,digest).first();
         const prefix=restorePrefix(digest);
         const seen=await previous();
@@ -74,12 +82,18 @@ export async function POST(request:Request) {
         if(seen && (!archive.success || await hasCopy()))
             return Response.json({ok:true,duplicate:true});
         if(data.format==='travel-memory-backup-v2') {
+            const preparing=new URL(request.url).searchParams.get('phase')==='prepare';
+            if (preparing) await checkSpace(user.userId,0,0,undefined,true);
             const sizes=await stagedPhotos(user.userId,digest);
             const missing=data.photos.flatMap((p,i)=>sizes.get(photoKey(user.userId,digest,i,p.sha256,p.content_type))===p.size?[]:[i]);
-            if(new URL(request.url).searchParams.get('phase')==='prepare')
+            if(preparing) {
+                if(missing.length) await checkSpace(user.userId,missing.reduce((n,i)=>n+data.photos[i].size,0),missing.length);
                 return Response.json({digest,missing});
+            }
             if(missing.length) throw new ApiError(400,'備份格式無效或缺少照片原始檔。');
         }
+        if(!archive.success && data.photos.length)
+            await checkSpace(user.userId,data.photos.reduce((n,p)=>n+p.size,0),data.photos.length,undefined,true);
         const statements=[db().prepare('INSERT INTO backup_restores(user_id,digest) VALUES(?,?)').bind(user.userId,digest)];
         // Release an obsolete guard only in the same transaction as the new restore.
         // A concurrent retry that has already restored a trip keeps its guard.
@@ -96,9 +110,10 @@ export async function POST(request:Request) {
             ids.set(id,newId);
             insert('trips',{...trip,id:newId,user_id:user.userId});
         }
-        for(const table of ['places','diaries','itinerary','tasks'] as const)
-            for(const row of data[table]) insert(table,{...row,id:crypto.randomUUID(),trip_id:ids.get(row.trip_id)!});
-        for(const [i,photo] of data.photos.entries()) {
+        const restoredData=remapStops(data);
+        for(const table of ['places','itinerary','diaries','tasks'] as const)
+            for(const row of restoredData[table]) insert(table,{...row,id:table==='itinerary'?row.id:crypto.randomUUID(),trip_id:ids.get(row.trip_id)!});
+        for(const [i,photo] of restoredData.photos.entries()) {
             const id=crypto.randomUUID();
             let key=user.userId+'/'+id;
             if('sha256' in photo) key=photoKey(user.userId,digest,i,photo.sha256,photo.content_type);
@@ -129,5 +144,5 @@ export async function POST(request:Request) {
     } catch(error) {
         if(uploaded.length && !commitUncertain) await bucket().delete(uploaded).catch(()=>{});
         return failure(error);
-    }
+    } finally {await release?.();}
 }

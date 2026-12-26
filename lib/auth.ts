@@ -121,20 +121,23 @@ export async function registerUser(name: string, email: string, password: string
     return { userId: id, displayName, email: normalizedEmail, fullName: displayName } satisfies AppUser;
 }
 
-export async function authenticateGoogleOwner(profile: { sub?: string; email?: string; email_verified?: boolean }, mode: AuthMode) {
+export async function authenticateGoogleUser(profile: { sub?: string; email?: string; email_verified?: boolean }, mode: AuthMode) {
     const email = typeof profile.email === 'string' ? normalizeEmail(profile.email) : '';
     // Google is authoritative for verified Gmail addresses.
     if (typeof profile.sub !== 'string' || !profile.sub || profile.email_verified !== true || !/^[^\s@]{1,64}@gmail\.com$/.test(email)) return null;
 
-    // A verified Gmail can link to the existing owner. Only explicit sign-up may create one.
+    // A verified Gmail can link to an existing account. Only explicit sign-up may create one.
     if (mode !== 'register') {
         return database().prepare(
             `UPDATE users SET google_sub=?
              WHERE email=? AND (google_sub IS NULL OR google_sub=?)
-               AND NOT EXISTS (SELECT 1 FROM users WHERE email<>?)
              RETURNING id`,
-        ).bind(profile.sub, email, profile.sub, email).first<{ id: string }>();
+        ).bind(profile.sub, email, profile.sub).first<{ id: string }>();
     }
+
+    // Match only exact verified addresses. Removing an invitation does not revoke a login.
+    const invited = (env.GOOGLE_SIGNUP_ALLOWLIST ?? '').split(',').map(normalizeEmail);
+    if (!invited.includes(email)) return null;
 
     const displayName = email.slice(0, email.indexOf('@'));
     const salt = bytesToBase64Url(crypto.getRandomValues(new Uint8Array(16)));
@@ -142,7 +145,8 @@ export async function authenticateGoogleOwner(profile: { sub?: string; email?: s
     const passwordHash = bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)));
     return database().prepare(
         `INSERT INTO users(id,email,display_name,password_hash,password_salt,password_iterations,created_at,google_sub)
-         SELECT ?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM users)
+         VALUES (?,?,?,?,?,?,?,?)
+         ON CONFLICT DO NOTHING
          RETURNING id`,
     ).bind(crypto.randomUUID(), email, displayName, passwordHash, salt, PASSWORD_ITERATIONS, new Date().toISOString(), profile.sub)
         .first<{ id: string }>();

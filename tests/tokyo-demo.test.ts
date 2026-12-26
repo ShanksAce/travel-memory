@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { tokyoCopy, tokyoTrip, tokyoStops } from '../lib/tokyo-demo.ts';
 import { messages } from '../lib/messages.ts';
-import { emptyData, itineraryInput, stats } from '../lib/model.ts';
+import { sampleCopy, sampleStart, cities } from '../lib/trip-samples.ts';
+import { emptyData, itineraryInput, stats, status } from '../lib/model.ts';
 
 test('Guest and account copies share 13 stops and cross year boundaries without adding visits',()=>{
     const request={start:'2026-12-31',copyId:crypto.randomUUID()};
@@ -32,4 +33,25 @@ test('A template needs an explicit valid save and shifts dates over leap day',()
     assert.throws(()=>tokyoCopy(undefined,'guest'));
     assert.throws(()=>tokyoCopy({start:'2026-02-29',copyId},'guest'));
     assert.equal(tokyoCopy({start:'2028-02-28',copyId},'guest').trip.end_date,'2028-03-01');
+});
+
+test('Only the Seoul presentation defaults to Jan 5–7 and keeps all linked dates', () => {
+    const now = '2026-12-26';
+    assert.equal(sampleStart('seoul', now), '2026-12-25');
+    for (const city of cities.filter(city => city !== 'seoul')) {
+        assert.equal(sampleStart(city, now, true), sampleStart(city, now));
+    }
+    const start = sampleStart('seoul', now, true);
+    assert.equal(start, '2027-01-05');
+    for (const owner of ['guest', crypto.randomUUID()]) {
+        const { trip, stops, photos, diaries } = sampleCopy({ city: 'seoul', start, copyId: crypto.randomUUID() }, owner);
+        assert.equal(trip.end_date, '2027-01-07');
+        assert.equal(status(trip, '2027-01-06'), '旅行中');
+        assert.deepEqual([...new Set(stops.map(s => s.date))], ['2027-01-05', '2027-01-06', '2027-01-07']);
+        for (const entry of [...photos, ...diaries]) {
+            assert.equal(stops.find(s => s.id === entry.stop_id)?.date, entry.date);
+        }
+        const manual = sampleCopy({ city: 'seoul', start: '2027-02-02', copyId: crypto.randomUUID() }, owner);
+        assert.equal(manual.trip.start_date, '2027-02-02');
+    }
 });

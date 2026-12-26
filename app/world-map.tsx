@@ -1,9 +1,9 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { footprintLabel } from '../lib/footprints';
 import type { Place } from '../lib/model';
 import type * as Leaflet from 'leaflet';
 import type { StyleSpecification } from 'maplibre-gl';
-import workerUrl from 'maplibre-gl/dist/maplibre-gl-csp-worker.js?url';
 import { localizeBasemap } from '../lib/map-language';
 import { useLanguage } from './language-provider';
 
@@ -41,8 +41,8 @@ export default function WorldMap({ places, onPick, onSelect, onSelectPlace, fit 
         import('leaflet').then(L => {
             if (disposed || !holder.current)
                 return;
-            // The MapLibre bridge queues zoom callbacks that outlive a dismissed dialog.
-            const zoomAnimation = !holder.current.closest('dialog');
+            // The bridge queues transition frames that can outlive a route change.
+            const zoomAnimation = false;
             const m = L.map(holder.current, { worldCopyJump: true, minZoom: 2, maxZoom: 18, scrollWheelZoom, zoomAnimation }).setView([25, 70], 2);
             map.current = m;
             layer.current = L.layerGroup().addTo(m);
@@ -65,16 +65,24 @@ export default function WorldMap({ places, onPick, onSelect, onSelectPlace, fit 
         const currentMap = map.current;
         if (!ready || !currentMap) return;
         let cancelled = false;
-        Promise.all([import('@maplibre/maplibre-gl-leaflet'), import('maplibre-gl'), loadBasemap()]).then(([{ maplibreGL }, maplibre, style]) => {
+        Promise.all([import('../lib/map-renderer'), loadBasemap()]).then(([{ maplibreGL }, style]) => {
             if (cancelled) return;
             const localized = localizeBasemap(style, language);
             if (baseLayer.current) {
                 baseLayer.current.getMaplibreMap().setStyle(localized);
             } else {
-                // Vite can expose the CommonJS build through either interop shape.
-                const renderer = maplibre.default ?? maplibre;
-                renderer.setWorkerUrl(workerUrl);
-                const base = maplibreGL({ style: localized, attributionControl: false }).addTo(currentMap);
+                const base = maplibreGL({ style: localized, attributionControl: false });
+                // Use Leaflet's layer event lifecycle instead of the bridge's uncancellable
+                // resize frame. Removal detaches this handler with the other layer events.
+                const events = base.getEvents?.();
+                if (events) base.getEvents = () => ({...events, resize: () => {
+                    const size=base.getSize();
+                    const container=base.getContainer();
+                    container.style.width=size.x+'px';
+                    container.style.height=size.y+'px';
+                    base.getMaplibreMap().resize();
+                }});
+                base.addTo(currentMap);
                 baseLayer.current = base;
                 currentMap.attributionControl.addAttribution('<a href="https://openfreemap.org/">OpenFreeMap</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>');
                 base.getMaplibreMap().on('error', event => { console.warn('Map data could not load: ' + event.error.message); setFailed(true); });
@@ -96,7 +104,7 @@ export default function WorldMap({ places, onPick, onSelect, onSelectPlace, fit 
     for (const p of places) {
         const marker = L.circleMarker([p.lat, p.lng], { radius: 8, color: '#fff', weight: 3, fillColor: focus?.id === p.id ? '#347878' : '#e58d32', fillOpacity: 1 }).addTo(layer.current);
         const label = document.createElement('span');
-        label.textContent = p.name === p.city ? p.city + ' · ' + p.country : p.name + ' · ' + p.city;
+        label.textContent = p.name === p.city ? footprintLabel(p) : p.name + ' · ' + p.city;
         if (numbers?.[p.id]) marker.bindTooltip(String(numbers[p.id]), {permanent:true,direction:'center',className:'route-number'});
         if (!numbers?.[p.id]) marker.bindTooltip(label);
         marker.on('click', e => { L.DomEvent.stopPropagation(e); selectPlace.current?.(p); select.current?.(p.trip_id); });

@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { googleEnabled, publicOrigin } from '../../../../../lib/auth-config';
-import { authenticateGoogleOwner, createSession, sessionCookie } from '../../../../../lib/auth';
+import { authenticateGoogleUser, createSession, sessionCookie } from '../../../../../lib/auth';
 import { authPath, safeReturnTo } from '../../../../../lib/auth-navigation';
 
 export async function GET(request:Request) {
@@ -31,7 +31,7 @@ export async function GET(request:Request) {
         const response=await fetch('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:'Bearer '+access_token},signal:AbortSignal.timeout(8000)});
         if (!response.ok) return new Response(null,{status:302,headers});
         const profile=await response.json() as {sub?:string;email?:string;email_verified?:boolean};
-        const owner = await authenticateGoogleOwner(profile, mode);
+        const owner = await authenticateGoogleUser(profile, mode);
         if (owner) {
             headers.append('Set-Cookie',sessionCookie(await createSession(owner.id),request));
             headers.set('Location',origin + returnTo);

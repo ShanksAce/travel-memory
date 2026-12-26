@@ -1,3 +1,4 @@
+import { fetch } from './local-http.mjs';
 import assert from 'node:assert/strict';
 const base=process.env.TEST_BASE_URL || 'http://127.0.0.1:5181';
 assert.match(base, /^http:\/\/(localhost|127\.0\.0\.1):\d+$/);

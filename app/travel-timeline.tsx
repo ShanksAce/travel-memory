@@ -1,8 +1,10 @@
 'use client';
+import Image from 'next/image';
 import { useLanguage } from './language-provider';
 import { useState } from 'react';
 import { daysBetween, type Data, type Photo, type Trip } from '../lib/model';
 import type { GuestPhoto } from '../lib/guest';
+import { footprintLabel } from '../lib/footprints';
 import { timelineDays } from '../lib/timeline';
 import styles from './travel-timeline.module.css';
 
@@ -20,12 +22,11 @@ export default function TravelTimeline({ data, trip, onPhoto, onAddDiary }: {
         <div className="toolbar">
             <div>
                 <h2>{t("旅行時間軸")}</h2>
-                <p className="helper">{t("沿著日期往回翻，看看每天走過的路、拍的照片和寫下的心情。")}</p>
             </div>
             <label className={styles.filter}>
                 <input type="checkbox" checked={filledOnly} onChange={e => setFilledOnly(e.target.checked)}/> {t("只看有紀錄的日子")} </label>
         </div>
-        {!days.length && <p className="empty-state">{t("這趟旅程還沒留下紀錄。加一站、記個足跡，或放張照片、寫篇日記吧。")}</p>}
+        {!days.length && <p className="empty-state">{t("這趟旅行還沒有紀錄。")}</p>}
         {days.map(day => <article className="memory-day panel" key={day.date}>
             <header className="section-heading">
                 <div>
@@ -45,13 +46,13 @@ export default function TravelTimeline({ data, trip, onPhoto, onAddDiary }: {
             </section>}
             {day.places.length > 0 && <section>
                 <h4>{t("留下的足跡")}</h4>
-                <div className="place-chips">{day.places.map(place => <span className="pill" key={place.id}>{place.country} · {place.city}</span>)}</div>
+                <div className="place-chips">{day.places.map(place => <span className="pill" key={place.id}>{footprintLabel(place)}</span>)}</div>
             </section>}
             {day.photos.length > 0 && <section>
                 <h4>{t("{count} 張照片", { count: day.photos.length })}</h4>
                 <div className="photo-grid">
                     {day.photos.map(photo => <button type="button" className="photo-card" key={photo.id} onClick={() => onPhoto(photo)}>
-                        <img loading="lazy" src={(photo as GuestPhoto).local_url || '/api/photos/' + photo.id} alt=""/>
+                        <Image unoptimized width={320} height={210} loading="lazy" src={(photo as GuestPhoto).local_url || '/api/photos/' + photo.id} alt=""/>
                         <span className={styles.caption}>{photo.caption || photo.filename}{photo.city && <small>{photo.city === "待確認地點" ? t(photo.city) : photo.city}</small>}</span>
                     </button>)}
                 </div>

@@ -136,9 +136,12 @@ npm run db:local
 | APP_ORIGIN | 固定站點來源 |
 | GOOGLE_CLIENT_ID | Google OAuth 網頁應用程式用戶端 ID |
 | GOOGLE_CLIENT_SECRET | Google OAuth 用戶端密鑰，設為 Worker Secret |
+| GOOGLE_SIGNUP_ALLOWLIST | Worker Secret，逗號分隔的完整 Gmail 地址。留空或未設定時禁止新註冊，包含首位帳號 |
 | RESEND_API_KEY | Resend 寄信金鑰，設為 Worker Secret |
 | RECOVERY_FROM_EMAIL | Resend 已驗證的寄件地址 |
 
-Google OAuth 的授權重新導向 URI 為 APP_ORIGIN 加上 /api/auth/google/callback。本機測試使用忽略提交的 .dev.vars。資料庫尚未有擁有者時，可使用已驗證的 Gmail 直接註冊。已有擁有者時，首次使用相同 Gmail 登入會綁定 Google 身分。重設密碼連結 30 分鐘失效、限用一次。
+Google OAuth 的授權重新導向 URI 為 APP_ORIGIN 加上 /api/auth/google/callback。本機設定存入 Git 忽略的 .dev.vars。既有帳號可用相符的已驗證 Gmail 登入。重設密碼連結 30 分鐘失效、限用一次。Resend 測試寄件只能寄給帳號本人。
 
-v0.3.4 的六份 SQL 遷移最後一份為 0005_account_backup_photo_location.sql。帳號復原、OAuth 與測試寄信已在本機實測，正式環境須獨立驗證。
+開放新帳號前，先核對 Google OAuth 發布狀態、授權網域、回呼網址和測試者資格，再檢查 Workers、D1、R2 實際用量及儲存桶的公開存取狀態。應用程式邀請名單與 Google 測試者名單分開管理。本站只要求 `openid email`，符合 [Google 基本身分範圍例外](https://support.google.com/cloud/answer/15549945?hl=en)。若將來新增授權範圍，請重新核對測試者限制。未獲授權時維持名單空白，保留既有登入與訪客模式。
+
+第四階段核對時，正式 D1 已套用至 0005。發布前比對遷移紀錄，依序確認 0006 寫入限制、0007 行程排序及 0008 站點回憶，保留 0008 的 ON DELETE SET NULL。僅在授權發布後套用。

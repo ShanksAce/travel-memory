@@ -1,3 +1,4 @@
+import { throttle } from '../../../../lib/write-limits';
 import { identity, checkOrigin, bucket, failure, ApiError } from '../../../../lib/server';
 export async function GET() {
     try {
@@ -11,6 +12,8 @@ export async function POST(req: Request) {
     try {
         checkOrigin(req);
         const user = await identity();
+        await throttle('avatar:'+user.userId,12);
+        if (!req.headers.has('content-length')) throw new ApiError(411,'缺少資料長度，請重新送出。');
         if (Number(req.headers.get('content-length')) > 3 * 1024 * 1024) throw new ApiError(413, '頭貼上限 2 MB。');
         const file = (await req.formData()).get('file');
         if (!(file instanceof File) || !file.size || file.size > 2 * 1024 * 1024) throw new ApiError(400, '請選擇 2 MB 以內的照片。');
@@ -24,6 +27,6 @@ export async function POST(req: Request) {
     } catch (error) { return failure(error); }
 }
 export async function DELETE(req: Request) {
-    try { checkOrigin(req); const user = await identity(); await bucket().delete('avatars/' + user.userId); return Response.json({ ok: true }); }
+    try { checkOrigin(req); const user = await identity(); await throttle('avatar:'+user.userId,12); await bucket().delete('avatars/' + user.userId); return Response.json({ ok: true }); }
     catch (error) { return failure(error); }
 }

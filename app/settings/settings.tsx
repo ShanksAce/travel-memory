@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import PasswordField from '../password-field';
 import { useState, useEffect, type FormEvent } from 'react';
 import Avatar from '../avatar';
@@ -7,6 +8,11 @@ import type {Data} from '../../lib/model';
 import { useLanguage } from '../language-provider';
 import LanguageSelect from '../language-select';
 import { themes } from '../../lib/appearance';
+function preference(key: 'theme' | 'motion', value: string) {
+    document.documentElement.setAttribute('data-' + key, value);
+    document.cookie = 'travel_' + key + '=' + value + '; Path=/; Max-Age=31536000; SameSite=Lax';
+}
+
 export default function Settings({ name, email, guest = false, initialTheme, initialMotion }: {
     name: string;
     email: string;
@@ -17,7 +23,6 @@ export default function Settings({ name, email, guest = false, initialTheme, ini
     const { t } = useLanguage();
     const [busy, setBusy] = useState(false), [message, setMessage] = useState(''), [error, setError] = useState(''), [version, setVersion] = useState(0), [hasAvatar, setHasAvatar] = useState(true);
     const [section, setSection] = useState('appearance'), [theme, setTheme] = useState(initialTheme), [motion, setMotion] = useState(initialMotion), [displayName, setDisplayName] = useState(name);
-    function preference(key: string, value: string) { document.documentElement.dataset[key] = value; document.cookie = 'travel_' + key + '=' + value + '; Path=/; Max-Age=31536000; SameSite=Lax'; }
     async function exportRecords() {
         setBusy(true); setError('');
         try { const data=await readBackupData(guest); const url = URL.createObjectURL(new Blob([JSON.stringify({exported_at:new Date().toISOString(),note:t("包含文字紀錄與照片索引，照片原始檔需另外下載。"),...data as object},null,2)],{type:'application/json'})); const a=document.createElement('a'); a.href=url; a.download='travel-memory-'+new Date().toISOString().slice(0,10)+'.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000); setMessage(t("已匯出文字紀錄與照片索引。")); }
@@ -70,12 +75,12 @@ export default function Settings({ name, email, guest = false, initialTheme, ini
         if (action === 'password' && fields.password !== fields.confirm) { setError(t("兩次新密碼不一致。")); return; }
         const ok = await send('/api/account', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...fields, action }) }, action === 'name' ? t("名稱已更新，返回旅行即可看到。") : t("密碼已更新，請重新登入。"));
         if (ok && action === 'name') setDisplayName(String(fields.name).trim());
-        if (ok && action === 'password') window.location.assign('/signin');
+        if (ok && action === 'password') window.location.replace('/signin');
     }
-    return <main className="settings-page"><a className="text-button" href="/">{t("← 返回行旅錄")}</a><h1>{t("設定")}</h1><nav className="settings-nav" aria-label={t("設定分類")}>{[['appearance',t("外觀與動效")],['profile',t("個人資料")],['security',t("帳號安全")],['data',t("資料管理")]].filter(([id])=>!guest || id==='appearance'||id==='data').map(([id,label]) => <button key={id} disabled={busy} className={section===id?'button primary':'button'} aria-pressed={section===id} onClick={()=>{setSection(id);setError('');setMessage('');}}>{label}</button>)}</nav>
+    return <main className="settings-page"><Link className="text-button" href="/" prefetch={false}>{t("← 返回行旅錄")}</Link><h1>{t("設定")}</h1><nav className="settings-nav" aria-label={t("設定分類")}>{[['appearance',t("外觀與動效")],['profile',t("個人資料")],['security',t("帳號安全")],['data',t("資料管理")]].filter(([id])=>!guest || id==='appearance'||id==='data').map(([id,label]) => <button key={id} disabled={busy} className={section===id?'button primary':'button'} aria-pressed={section===id} onClick={()=>{setSection(id);setError('');setMessage('');}}>{label}</button>)}</nav>
         {error && <div className="error-banner" role="alert">{t(error)}</div>}{message && <p role="status">{t(message)}</p>}
         <section hidden={section!=='appearance'} className="panel"><LanguageSelect map/><h2>{t("外觀主題")}</h2><p className="helper">{t("選好就會套用，這個瀏覽器會記住你的選擇。")}</p><div className="theme-grid">{themes.map(themeOption=><button key={themeOption.id} className={'theme-choice'+(theme===themeOption.id?' selected':'')} aria-pressed={theme===themeOption.id} onClick={()=>{setTheme(themeOption.id);preference('theme',themeOption.id);}}><span className="theme-swatches">{themeOption.colors.map(c=><span key={c} style={{background:c}}/>)}</span><strong>{t(themeOption.name)}</strong><small>{theme===themeOption.id?t("✓ 使用中"):t("套用主題")}</small></button>)}</div><label className="settings-toggle"><span>{t("介面動畫")}<small>{t("按鈕回彈、視窗開合與分頁切換")}</small></span><input type="checkbox" checked={motion} onChange={e=>{setMotion(e.target.checked);preference('motion',e.target.checked?'full':'reduce');}}/></label></section>
-        <section hidden={section!=='profile'} className="panel"><h2>{t("頭貼")}</h2><Avatar name={guest ? t("訪客") : displayName} version={version} removed={!hasAvatar} large/>
+        <section hidden={section!=='profile'} className="panel"><h2>{t("頭貼")}</h2>{!guest && <Avatar name={displayName} version={version} removed={!hasAvatar} large/>}
             <label className="field">{t("上傳照片（JPEG、PNG、WebP，上限 2 MB）")}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={async e => {
                 const input = e.currentTarget; const file = input.files?.[0]; if (!file) return;
                 if (file.size > 2 * 1024 * 1024) { setError(t("頭貼上限 2 MB。")); input.value = ''; return; }

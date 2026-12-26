@@ -1,0 +1,35 @@
+.sheet[open] {
+    width: min(490px, calc(100vw - 24px));
+    max-height: 92dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+.sheet header { padding: 20px 20px 12px; }
+.sheet h2 { margin: 0 0 6px; font-size: 21px; }
+.sheet p { color: var(--muted-foreground); font-size: 14px; margin: 0; line-height: 1.45; }
+.sheet ol { overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 0 10px; }
+.sheet li {
+    display: grid;
+    align-items: center;
+    grid-template-columns: 42px minmax(0,1fr) 44px 44px;
+    border-top: 1px solid var(--control);
+    min-height: 62px;
+}
+.sheet strong { display: block; font-size: 15px; overflow-wrap: anywhere; }
+.sheet small { color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.sheet li button {
+    min-height: 44px; border: 0; background: transparent; color: var(--primary);
+    display: grid; place-items: center; padding: 0; border-radius: var(--radius);
+}
+.sheet li button:disabled { opacity: .28; }
+.sheet li button:enabled:hover, .sheet .active { background: var(--muted); }
+.sheet li .grip { touch-action: none; user-select: none; cursor: grab; height: 100%; color: var(--muted-foreground); }
+.sheet .active { box-shadow: inset 3px 0 var(--primary); }
+.sheet footer { display: flex; justify-content: flex-end; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--control); }
+.sheet p[role=alert] { color: var(--destructive); padding: 6px 16px; }
+@media (max-height: 480px) {
+    .sheet header, .sheet footer { padding: 6px 14px; }
+    .sheet h2 { font-size: 17px; margin: 0; }
+    .sheet p { font-size: 12px; }
+}

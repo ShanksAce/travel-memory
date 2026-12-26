@@ -45,6 +45,10 @@ export function footprintIdentity(country:string, city:string) {
     return { region, key: JSON.stringify([region, center?.[0] ?? normalize(city)]), center };
 }
 
+export function footprintLabel({country, city}: Pick<Place, 'country' | 'city'>) {
+    return normalize(country) === normalize(city) ? city : country + ' · ' + city;
+}
+
 export function validLocation(lat:number, lng:number) {
     // Older versions used (0, 0) for a city that couldn't be located.
     return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat)<=85 && Math.abs(lng)<=180 && (lat!==0 || lng!==0);

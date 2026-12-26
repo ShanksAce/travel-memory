@@ -7,9 +7,11 @@ import test from 'node:test';
 // The route modules normally get these exports from the Worker and Next.js.
 const origin = 'https://journal.example';
 export const env = { APP_ORIGIN: origin, GOOGLE_CLIENT_ID: crypto.randomUUID(), GOOGLE_CLIENT_SECRET: crypto.randomUUID() };
-export const cookies = () => { throw Error('Unexpected session lookup'); };
+export const checkOrigin = request => assert.equal(request.headers.get('origin'),origin);
+let token;
+export const cookies = () => ({ get: () => ({value:token}) });
 
-test('Google sign-in only links or signs in the owner, sign-up only creates the first owner', {
+test('Google sign-up is gated and distinct identities can sign in independently', {
     skip: !modules.registerHooks && 'Module hooks require Node 22.15 or later',
 }, async t => {
     const db = new DatabaseSync(':memory:');
@@ -28,7 +30,7 @@ test('Google sign-in only links or signs in the owner, sign-up only creates the 
 
     // Scope the runtime stubs to this test process. Google traffic never leaves the process.
     const hooks = modules.registerHooks({ resolve(specifier, context, next) {
-        if (specifier === 'cloudflare:workers' || specifier === 'next/headers') {
+        if (specifier === 'cloudflare:workers' || specifier === 'next/headers' || specifier.endsWith('/lib/server')) {
             return { url: import.meta.url, shortCircuit: true };
         }
         if (specifier.includes('/lib/auth') && !specifier.endsWith('.ts')) return next(specifier + '.ts', context);
@@ -37,6 +39,9 @@ test('Google sign-in only links or signs in the owner, sign-up only creates the 
     t.after(() => hooks.deregister());
     const { GET: begin } = await import('../app/api/auth/google/route.ts');
     const { GET: complete } = await import('../app/api/auth/google/callback/route.ts');
+    const { POST: passwordSignup } = await import('../app/api/auth/register/route.ts');
+    const denied = await passwordSignup(new Request(origin+'/api/auth/register',{method:'POST',headers:{Origin:origin},body:'{}'}));
+    assert.equal(denied.status,403);
     const profile = { sub: 'test-owner', email: 'travel.test.fixture@gmail.com', email_verified: true };
     const provider = t.mock.method(globalThis, 'fetch', async url => {
         if (url === 'https://oauth2.googleapis.com/token') return Response.json({ access_token: crypto.randomUUID() });
@@ -65,6 +70,11 @@ test('Google sign-in only links or signs in the owner, sign-up only creates the 
         assert.equal(result.headers.getSetCookie().some(c => c.startsWith('travel_memory_session=')), success);
         if (success) {
             assert.equal(target.href, origin + destination);
+            token = result.headers.getSetCookie().find(c=>c.startsWith('travel_memory_session=')).split(';')[0].split('=')[1];
+            const {getCurrentUser} = await import('../lib/auth.ts');
+            assert.equal((await getCurrentUser()).email,profile.email);
+            db.exec("UPDATE sessions SET expires_at='2000-01-01T00:00:00.000Z'");
+            assert.equal(await getCurrentUser(),null);
         } else {
             assert.equal(target.pathname, mode === 'register' ? '/signup' : '/signin');
             assert.equal(target.searchParams.get('google_error'), '1');
@@ -75,7 +85,9 @@ test('Google sign-in only links or signs in the owner, sign-up only creates the 
     await attempt('register', { cancel: true });
     assert.equal(provider.mock.callCount(), 0);
     await attempt('login');
+    await attempt('register');
     assert.deepEqual(users(), []);
+    env.GOOGLE_SIGNUP_ALLOWLIST = profile.email;
     await attempt('register', { success: true });
     const original = users();
     assert.equal(original.length, 1);
@@ -87,6 +99,22 @@ test('Google sign-in only links or signs in the owner, sign-up only creates the 
     await attempt('login');
     await attempt('register');
     assert.deepEqual(users(), original);
+
+    env.GOOGLE_SIGNUP_ALLOWLIST = 'travel.test.fixture@gmail.com, ANOTHER.test.fixture@gmail.com ';
+    profile.email_verified = false;
+    await attempt('register');
+    profile.email_verified = true;
+    await attempt('register', { success: true });
+    await attempt('register');
+    await attempt('login', { success: true });
+    assert.equal(users().length, 2);
+    profile.email = 'travel.test.fixture@gmail.com';
+    await attempt('login');
+    profile.sub = 'test-owner';
+    delete env.GOOGLE_SIGNUP_ALLOWLIST;
+    await attempt('login', { success: true });
+    assert.deepEqual(users().find(u => u.id === original[0].id), original[0]);
+    db.exec("DELETE FROM sessions; DELETE FROM users WHERE google_sub='different-account'");
 
     // An owner who first registered with a password can still link the same verified Gmail.
     db.exec('UPDATE users SET google_sub = NULL');

@@ -1,3 +1,4 @@
+import { sampleImages } from '../../../../lib/sample-images';
 import { db, bucket, identity, failure, ApiError } from '../../../../lib/server';
 export async function GET(req: Request, { params }: {
     params: Promise<{
@@ -12,6 +13,8 @@ export async function GET(req: Request, { params }: {
     }>();
     if (!photo)
         throw new ApiError(404, '找不到照片。');
+    if(Object.values(sampleImages).some(image=>image.path===photo.object_key))
+        return new Response(null,{status:302,headers:{Location:photo.object_key,'Cache-Control':'private, no-store'}});
     const file = await bucket().get(photo.object_key);
     if (!file)
         throw new ApiError(404, '照片檔案不存在。');

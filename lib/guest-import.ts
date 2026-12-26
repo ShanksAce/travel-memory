@@ -18,11 +18,11 @@ const failed = '無法確認帳號是否已收到所有紀錄，訪客資料仍�
 const defaults = {
     trips: { title: '', country: '', city: '', start_date: '', end_date: '', description: '' },
     places: { name: '', country: '', city: '', lat: null, lng: null, date: '' },
-    diaries: { date: '', mood: '', title: '', body: '' },
+    diaries: { stop_id:null, date: '', mood: '', title: '', body: '' },
     itinerary: { date: '', time: '', category: '', title: '', note: '', cost: 0, lat: null, lng: null,
-        address: '', transport_mode: '', transport_minutes: null, transport_plan: '' },
+        address: '', transport_mode: '', transport_minutes: null, transport_plan: '', sort_order: null },
     tasks: { title: '', done: 0 },
-    photos: { date: '', city: '', country: '', region: '', caption: '' },
+    photos: { stop_id:null, date: '', city: '', country: '', region: '', caption: '' },
 };
 function fields(table: Table, row: Row) {
     return Object.fromEntries(Object.entries(defaults[table]).map(([key, fallback]) => {
@@ -32,7 +32,11 @@ function fields(table: Table, row: Row) {
     }));
 }
 async function fingerprint(table: Table, row: Row) {
-    const bytes = new TextEncoder().encode(JSON.stringify(fields(table, row)));
+    const content=fields(table,row);
+    // Keep legacy retry fingerprints stable for days that still use time order.
+    if(table==='itinerary' && content.sort_order==null) delete content.sort_order;
+    if(content.stop_id==null) delete content.stop_id;
+    const bytes = new TextEncoder().encode(JSON.stringify(content));
     return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))));
 }
 function index(data: Data) {
@@ -109,7 +113,15 @@ export async function importGuestRecords(
             for (const entry of items) delete marks[entry.key];
             persist();
         }
-        for (const {table, row, key: itemKey} of items) {
+        // Only defer linked entries. Keep legacy interrupted imports in their original order.
+        const linked=({row}:typeof items[number])=>Number('stop_id' in row && !!row.stop_id);
+        for (const {table, row: localRow, key: itemKey} of [...items].sort((a,b)=>linked(a)-linked(b))) {
+            let row=localRow;
+            if('stop_id' in localRow && localRow.stop_id) {
+                const stop_id=marks['itinerary:'+localRow.stop_id]?.id;
+                if(!stop_id) throw Error(failed);
+                row={...localRow,stop_id};
+            }
             const saved = marks[itemKey];
             const remote = saved && account.get(table + ':' + saved.id);
             const hash = await fingerprint(table, row);
@@ -132,7 +144,7 @@ export async function importGuestRecords(
                     form.set('import_id', id);
                     form.set('file', file, row.filename);
                     form.set('source', row.source);
-                    for (const [name, value] of Object.entries(data)) form.set(name, String(value));
+                    for (const [name, value] of Object.entries(data)) if(value!=null) form.set(name, String(value));
                     result = await api('/api/photos', { method: 'POST', body: form });
                 } else {
                     const target = remote ? { id, if_unchanged: fields(table, remote) } : { import_id: id };

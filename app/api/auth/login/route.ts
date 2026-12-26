@@ -1,9 +1,12 @@
+import { limitAuth } from '../../../../lib/write-limits';
 import { authenticateUser, createSession, sessionCookie } from '../../../../lib/auth';
-import { checkOrigin } from '../../../../lib/server';
+import { checkOrigin, ApiError, failure } from '../../../../lib/server';
 
 export async function POST(request: Request) {
     try {
         checkOrigin(request);
+        await limitAuth(request,'login',30);
+        if (!request.headers.has('content-length')) throw new ApiError(411,'缺少資料長度，請重新送出。');
         if (Number(request.headers.get('content-length') || 0) > 10_000)
             return Response.json({ error: '登入資料過大。' }, { status: 413 });
         const input = await request.json() as { email?: unknown; password?: unknown };
@@ -19,7 +22,8 @@ export async function POST(request: Request) {
             headers: { 'Set-Cookie': sessionCookie(token, request), 'Cache-Control': 'no-store' },
         });
     } catch (error) {
-        const message = error instanceof Error ? error.message : '登入失敗，請稍後再試。';
+        if (error instanceof ApiError) return failure(error);
+        const message = error instanceof Error && error.message.includes('15 分鐘') ? error.message : '登入失敗，請稍後再試。';
         const status = message.includes('15 分鐘') ? 429 : 400;
         return Response.json({ error: message }, { status });
     }

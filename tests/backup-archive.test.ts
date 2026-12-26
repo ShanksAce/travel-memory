@@ -24,7 +24,7 @@ function photoOfSize(size:number, value:number) {
 function sample(files:Blob[]):Data {
     return {...structuredClone(emptyData),trips:[tokyoTrip],itinerary:tokyoStops,
         photos:files.map((file,i)=>({
-            id:String(i),trip_id:tokyoTrip.id,filename:'day-'+i+'.jpg',content_type:file.type,
+            id:String(i),stop_id:tokyoStops[0].id,trip_id:tokyoTrip.id,filename:'day-'+i+'.jpg',content_type:file.type,
             size:file.size,date:tokyoTrip.start_date,city:'東京',region:'台東區',lat:null,lng:null,
             source:'旅行日期',caption:'淺草寺',
         }))};
@@ -43,6 +43,7 @@ test('one 25 MiB trip with five original photos restores once, preserving other 
     for(const [i,photo] of guest.data.photos.entries()){
         assert.equal(photo.trip_id,guest.data.trips[1].id);
         assert.notEqual(photo.trip_id,tokyoTrip.id);
+        assert.equal(photo.stop_id,guest.data.itinerary[0].id);
         assert.equal(photo.region,'台東區');
         assert.ok(Buffer.from(await guest.files[photo.id].arrayBuffer()).equals(Buffer.from(await files[i].arrayBuffer())));
     }
@@ -90,7 +91,7 @@ export const db=()=>({
 export const bucket=()=>({
     put:(key:string,bytes:ArrayBuffer)=>objects.set(key,bytes),
     list:({prefix}:{prefix:string})=>({objects:[...objects].filter(([key])=>key.startsWith(prefix))
-        .map(([key,bytes])=>({key,size:bytes.byteLength}))}),
+        .map(([key,bytes])=>({key,uploaded:new Date(),size:bytes.byteLength}))}),
 });
 export const identity=()=>({userId:'test-owner'});
 export const checkOrigin=()=>{};
@@ -111,8 +112,8 @@ test('account restore only commits once all files arrive and retries skip upload
         sql.exec(readFileSync(new URL('../drizzle/'+path,import.meta.url),'utf8'));
     sql.exec("INSERT INTO users(id,email,display_name,password_hash,password_salt,password_iterations,created_at) VALUES('test-owner','test@example.invalid','Test','','',1,'2026-01-01')");
     const hooks=modules.registerHooks({resolve(specifier,context,next){
-        if(specifier.endsWith('/lib/server')||specifier==='./guest') return {url:import.meta.url,shortCircuit:true};
-        if(specifier.endsWith('/lib/backup'))return next(specifier+'.ts',context);
+        if(specifier==='./server'||specifier.endsWith('/lib/server')||specifier==='./guest') return {url:import.meta.url,shortCircuit:true};
+        if(specifier.endsWith('/lib/backup')||specifier.endsWith('/lib/write-limits'))return next(specifier+'.ts',context);
         return next(specifier,context);
     }});
     t.after(()=>hooks.deregister());
@@ -143,6 +144,7 @@ test('account restore only commits once all files arrive and retries skip upload
     const photos=sql.prepare('SELECT * FROM photos ORDER BY filename').all();
     assert.equal(photos.length,5);
     for(const [index,row] of photos.entries()) {
+        assert.equal(sql.prepare('SELECT title FROM itinerary WHERE id=?').get(row.stop_id)!.title,tokyoStops[0].title);
         assert.equal(row.caption,'淺草寺');
         assert.ok(Buffer.from(objects.get(String(row.object_key))!).equals(Buffer.from(await files[index].arrayBuffer())));
     }

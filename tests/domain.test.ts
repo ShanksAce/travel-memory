@@ -5,14 +5,16 @@ import {nearestCity} from '../lib/cities.ts';
 import { authPath, safeReturnTo } from '../lib/auth-navigation.ts';
 test('Leap day validation',()=>{assert.ok(day.safeParse('2028-02-29').success);assert.ok(!day.safeParse('2026-02-29').success)});
 test('Date arithmetic ignores local DST',()=>{assert.equal(daysBetween('2026-03-07','2026-03-09'),2)});
-test('Trip status includes departure and return dates',()=>{const t:any={start_date:'2026-01-01',end_date:'2026-01-03'};assert.equal(status(t,'2026-01-01'),'旅行中');assert.equal(status(t,'2026-01-03'),'旅行中');assert.equal(status(t,'2026-01-04'),'回憶收藏')});
-test('Travel statistics de-duplicate overlapping days and exclude future days',()=>{assert.equal(travelDays([{start_date:'2026-01-01',end_date:'2026-01-03'},{start_date:'2026-01-03',end_date:'2026-01-05'}] as any,'2026-01-04'),4)});
-test('Future check-ins do not count as visited cities',()=>{assert.equal(stats({...emptyData,places:[{country:'日本',city:'東京',date:'2030-01-01'}] as any},'2026-01-01').cities,0)});
+const trip = {id:'trip-1', title:'東京', country:'日本', city:'東京', description:'', created_at:'2026-01-01T00:00:00Z', start_date:'2026-01-01', end_date:'2026-01-03'};
+test('Trip status includes departure and return dates',()=>{assert.equal(status(trip,'2026-01-01'),'旅行中');assert.equal(status(trip,'2026-01-03'),'旅行中');assert.equal(status(trip,'2026-01-04'),'回憶收藏')});
+test('Travel statistics de-duplicate overlapping days and exclude future days',()=>{assert.equal(travelDays([trip,{...trip,id:'trip-2',start_date:'2026-01-03',end_date:'2026-01-05'}],'2026-01-04'),4)});
+test('Future check-ins do not count as visited cities',()=>{assert.equal(stats({...emptyData,places:[{id:'place',trip_id:trip.id,name:'東京站',lat:35.68,lng:139.77,country:'日本',city:'東京',date:'2030-01-01'}]},'2026-01-01').cities,0)});
 test('GPS near Tokyo suggests Tokyo',()=>{assert.equal(nearestCity(35.68,139.69)?.city,'東京')});
 test('GPS away from supported cities remains unclassified',()=>{assert.equal(nearestCity(0,0),null)});
 test('Trips have bounded duration',()=>{assert.ok(!tripInput.safeParse({title:'long',country:'a',city:'b',start_date:'2026-01-01',end_date:'2028-01-01'}).success)});
 
-import type { StyleSpecification } from 'maplibre-gl';
+import type { StyleSpecification, SymbolLayerSpecification } from 'maplibre-gl';
+import { featureFilter } from '@maplibre/maplibre-gl-style-spec';
 import { formatPhotoSource, languages, selectedLanguage, translate } from '../lib/language.ts';
 import { messages } from '../lib/messages.ts';
 import { localizeBasemap } from '../lib/map-language.ts';
@@ -117,4 +119,35 @@ test('Map labels prefer the chosen language and keep road shields and the source
         assert.equal(shield, style.layers[1]);
     });
     assert.deepEqual(style.layers[0], { id: 'city', type: 'symbol', source: 'base', layout: { 'text-field': ['get', 'name:latin'] } });
+});
+
+test('Road shield filters skip missing or non-numeric lengths without MapLibre warnings', t => {
+    const shield = {
+        id: 'shield', type: 'symbol', source: 'base', 'source-layer': 'transportation_name',
+        layout: { 'text-field': ['to-string', ['get', 'ref']] },
+        filter: ['all', ['<=', ['get', 'ref_length'], 6], ['==', ['get', 'network'], 'us-state']],
+    } satisfies SymbolLayerSpecification;
+    const unrelated = { ...shield, id: 'other', 'source-layer': 'other' };
+    const style: StyleSpecification = { version: 8, sources: {}, layers: [shield, unrelated] };
+    const original = structuredClone(style);
+    const warnings = t.mock.method(console, 'warn');
+    for (const { id } of languages) {
+        const [layer, other] = localizeBasemap(style, id).layers;
+        assert.equal(layer.type, 'symbol');
+        assert.equal(layer.layout, shield.layout);
+        assert.equal(other, unrelated);
+        const { filter } = featureFilter(layer.filter);
+        const matches = (properties: Record<string, unknown>) => filter(
+            { zoom: 12 }, { type: 'LineString', properties: { network: 'us-state', ...properties } },
+        );
+        assert.equal(matches({}), false);
+        assert.equal(matches({ ref_length: null }), false);
+        assert.equal(matches({ ref_length: '3' }), false);
+        assert.equal(matches({ ref_length: 3 }), true);
+        assert.equal(matches({ ref_length: 6 }), true);
+        assert.equal(matches({ ref_length: 7 }), false);
+        assert.equal(matches({ ref_length: 3, network: 'other' }), false);
+    }
+    assert.equal(warnings.mock.callCount(), 0);
+    assert.deepEqual(style, original);
 });

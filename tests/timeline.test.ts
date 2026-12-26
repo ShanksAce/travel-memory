@@ -10,7 +10,8 @@ test('Timeline preserves empty days, isolates trips and includes outside photos'
  assert.equal(days[0].outside,true); assert.equal(days[1].photos.length,0);
 });
 test('Timeline sorts timed plans before flexible plans without mutating input', () => {
- const itinerary=[{id:'a',trip_id:'one',date:'2026-01-01',time:''},{id:'b',trip_id:'one',date:'2026-01-01',time:'15:00'},{id:'c',trip_id:'one',date:'2026-01-01',time:'08:00'}] as any;
+ const stop = {trip_id:trip.id,date:trip.start_date,category:'景點',title:'測試景點',note:'',cost:0};
+ const itinerary=[{...stop,id:'a',time:''},{...stop,id:'b',time:'15:00'},{...stop,id:'c',time:'08:00'}];
  assert.deepEqual(timelineDays({...emptyData,itinerary},trip)[0].itinerary.map(p=>p.id),['c','b','a']);
  assert.equal(itinerary[0].id,'a');
 });

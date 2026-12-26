@@ -1,3 +1,4 @@
+import { throttle } from '../../../lib/write-limits';
 import { z } from 'zod';
 import { changePassword, expiredSessionCookie } from '../../../lib/auth';
 import { identity, checkOrigin, db, failure, ApiError } from '../../../lib/server';
@@ -5,6 +6,8 @@ export async function POST(req: Request) {
     try {
         checkOrigin(req);
         const user = await identity();
+        await throttle('account:'+user.userId,20);
+        if (!req.headers.has('content-length')) throw new ApiError(411,'缺少資料長度，請重新送出。');
         if (Number(req.headers.get('content-length')) > 10000) throw new ApiError(413, '資料過大。');
         const input = z.discriminatedUnion('action', [
             z.object({ action: z.literal('name'), name: z.string().trim().min(1).max(80) }),

@@ -13,6 +13,7 @@ import { tokyoTrip, tokyoStops } from '../lib/tokyo-demo.ts';
 let sql: DatabaseSync;
 const blobs = new Map<string, ArrayBuffer>();
 export const bucket = () => ({
+    list: () => ({objects:[...blobs].map(([key,bytes])=>({key,size:bytes.byteLength,uploaded:new Date()}))}),
     put: (key: string, bytes: ArrayBuffer) => blobs.set(key, bytes),
     delete: (key: string) => blobs.delete(key),
 });
@@ -46,7 +47,7 @@ async function setup(t: TestContext) {
     for (const file of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort())
         sql.exec(readFileSync(new URL(file, migrations),'utf8'));
     const hooks = modules.registerHooks({resolve(specifier, context, next) {
-        if (specifier.endsWith('/lib/server') || specifier === 'exifr') return {url:import.meta.url,shortCircuit:true};
+        if (specifier==='./server' || specifier.endsWith('/lib/server') || specifier === 'exifr') return {url:import.meta.url,shortCircuit:true};
         if (specifier.startsWith('../../../lib/') && !specifier.endsWith('.ts')) return next(specifier + '.ts', context);
         return next(specifier, context);
     }});
@@ -73,6 +74,7 @@ async function setup(t: TestContext) {
             const name = url === '/api/data' ? 'verify' : url === '/api/photos' ? 'photo' : JSON.parse(String(options?.body)).entity;
             step.before(name);
             const req = new Request('https://test.invalid' + url, options);
+            if(req.body) req.headers.set('content-length',String((await req.clone().arrayBuffer()).byteLength));
             const result = await (url === '/api/data' ? GET() : url === '/api/photos' ? upload(req) : POST(req));
             step.after(name);
             return result;
@@ -175,14 +177,20 @@ test('A guest deletion after an upload that never committed needs no additional 
 test('Photo metadata is written on upload and retries do not upload a second file', opts, async t => {
     const {run,journal,step,account} = await setup(t);
     const photo = readFileSync(new URL('fixtures/tokyo-exif.jpg',import.meta.url));
+    journal.data.diaries[0].stop_id=journal.data.itinerary[0].id;
+    journal.data.itinerary[0].sort_order=1;
     journal.files.image = new Blob([new Uint8Array(photo)], {type:'image/jpeg'});
     journal.data.photos.push({
-        id:'image',trip_id:tokyoTrip.id,filename:'image.jpg',size:photo.length,content_type:'image/jpeg',
+        id:'image',stop_id:journal.data.itinerary[0].id,trip_id:tokyoTrip.id,filename:'image.jpg',size:photo.length,content_type:'image/jpeg',
         date:tokyoTrip.end_date,city:'橫濱',country:'日本',region:'神奈川',lat:35.4437,lng:139.638,caption:'My photo',source:'旅行日期／旅行地點',
     });
     step.after = name => { if(name === 'photo') throw Error('lost response'); };
     await assert.rejects(run());
     const imported = (await account()).photos[0];
+    const saved=await account();
+    assert.equal(saved.itinerary[0].sort_order,1);
+    assert.equal(imported.stop_id,saved.itinerary[0].id);
+    assert.equal(saved.diaries[0].stop_id,imported.stop_id);
     assert.equal(imported.caption,'My photo');
     assert.equal(imported.date,tokyoTrip.end_date);
     assert.equal(imported.source,'旅行日期／旅行地點');

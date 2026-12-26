@@ -79,10 +79,10 @@ export default function TransportSheet({ from, to, stop, demo, canQuery, onClose
             {message && <p role="status">{t(message)}</p>}
             {tab==='routes' && <>
                 <nav className="transport-modes" aria-label={t("選擇交通方式")}>{(Object.keys(routeModes) as RouteMode[]).map(key=>{const Icon=icons[key];return <button key={key} className={'button'+(mode===key?' primary':'')} aria-pressed={mode===key} disabled={busy} onClick={()=>{setMode(key);setLive(null);setMessage('');setWarnings([]);setSelected(Math.max(0,tokyoRouteOptions[key].findIndex(p=>p.label===saved?.option.label)));setPreview(null);}}><Icon size={16}/>{t(routeModes[key])}</button>;})}</nav>
-                {isExample&&!live && <p className="helper">{t("這是東京範例，時間和距離都是預估值，未使用即時資料。選好路線就能存入行程。")}</p>}
+                {isExample&&!live && <p className="helper">{t("東京範例，時間與距離為估算值。")}</p>}
                 {canQuery && !isExample && <div className="transport-query">{mode==='TRANSIT' && <label className="field">{t("出發時間（選填，依裝置時區）")}<input type="datetime-local" value={departure} onChange={e=>setDeparture(e.target.value)}/></label>}<button className="button" disabled={busy} onClick={()=>void query()}>{busy?t("查詢中…"):t("查詢{mode}路線", { mode: t(routeModes[mode]) })}</button></div>}
-                {!canQuery&&!isExample && <p>{t("先用 Google 地圖查路線，再到「自行註記」寫下你的安排。")}</p>}
-                {live && <p className="helper">{t("路線資料：")}<span translate="no">Google Maps</span> · {t("即時路線僅供查看。想留下自己的安排，請到「自行註記」。")}</p>}
+                {!canQuery&&!isExample && <p>{t("用 Google 地圖查路線，再自行註記。")}</p>}
+                {live && <p className="helper">{t("路線資料：")}<span translate="no">Google Maps</span> · {t("即時路線僅供查看。")}</p>}
                 {warnings.map((warning,i)=><p className="helper" key={i}>{warning}</p>)}
                 <div className="transport-options">{options.map((p,i)=><article className={'transport-option'+(!live&&selected===i?' is-selected':'')} key={i}>
                     {!live && <label><input type="radio" name="route-choice" checked={selected===i} onChange={()=>setSelected(i)} disabled={busy}/> {t("選擇這個方案")}</label>}

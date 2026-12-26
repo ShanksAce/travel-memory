@@ -1,20 +1,16 @@
 import { deleteSessionFromRequest, expiredSessionCookie } from '../../lib/auth';
-
-function safeReturnTo(value: string | null) {
-    if (!value || !value.startsWith('/') || value.startsWith('//')) return '/';
-    try {
-        const url = new URL(value, 'https://app.local');
-        return url.origin === 'https://app.local' ? `${url.pathname}${url.search}${url.hash}` : '/';
-    } catch {
-        return '/';
-    }
-}
+import { safeReturnTo } from '../../lib/auth-navigation';
+import { ApiError, checkOrigin, failure } from '../../lib/server';
 
 export async function GET(request: Request) {
     try {
+        checkOrigin(request);
+        if (request.headers.get('Sec-Fetch-Site') === 'cross-site') {
+            throw new ApiError(403, '不允許跨網站操作。');
+        }
         await deleteSessionFromRequest(request);
     } catch (error) {
-        console.error('Logout cleanup failed', error);
+        return failure(error);
     }
     const url = new URL(request.url);
     const target = new URL(safeReturnTo(url.searchParams.get('return_to')), url.origin);

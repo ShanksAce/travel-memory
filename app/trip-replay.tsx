@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import { useLanguage } from './language-provider';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Pause, Play, X } from 'lucide-react';
@@ -79,7 +80,7 @@ export default function TripReplay({ trip, data, onClose, onOpenDay }: {
                     <time dateTime={day.date}>{day.date}{stop?.time && ' · '+stop.time}</time>
                     <h3>{stop?.title || t("當日回憶")}</h3>
                     {stop?.note && <p>{stop.note}</p>}
-                    {day.photos[0] && <figure><img src={(day.photos[0] as {local_url?:string}).local_url || '/api/photos/'+day.photos[0].id} alt={day.photos[0].caption || day.photos[0].filename}/><figcaption>{t("當日照片")}</figcaption></figure>}
+                    {day.photos[0] && <figure><Image unoptimized width={420} height={190} loading="eager" src={(day.photos[0] as {local_url?:string}).local_url || '/api/photos/'+day.photos[0].id} alt={day.photos[0].caption || day.photos[0].filename}/><figcaption>{t("當日照片")}</figcaption></figure>}
                     {day.diaries[0] && <div><strong>{day.diaries[0].title}</strong><p>{day.diaries[0].body}</p></div>}
                     <button className="button" onClick={()=>onOpenDay(day.date,stop?.id)}>{t("查看當日行程")}</button>
                 </section>

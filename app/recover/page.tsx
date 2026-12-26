@@ -3,13 +3,18 @@
 import { Globe } from 'lucide-react';
 import LanguageSelect from '../language-select';
 import { useLanguage } from '../language-provider';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useSyncExternalStore, useState, type FormEvent } from 'react';
 import PasswordField from '../password-field';
+
+function subscribeToHash(onChange: () => void) {
+    window.addEventListener('hashchange', onChange);
+    return () => window.removeEventListener('hashchange', onChange);
+}
 
 export default function Recover() {
     const { t } = useLanguage();
-    const [token,setToken]=useState(''), [busy,setBusy]=useState(false), [message,setMessage]=useState(''), [error,setError]=useState('');
-    useEffect(()=>{setToken(window.location.hash.slice(1));},[]);
+    const token = useSyncExternalStore(subscribeToHash, () => window.location.hash.slice(1), () => '');
+    const [busy,setBusy]=useState(false), [message,setMessage]=useState(''), [error,setError]=useState('');
     async function submit(event:FormEvent<HTMLFormElement>) {
         event.preventDefault();
         const form=new FormData(event.currentTarget);

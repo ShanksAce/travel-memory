@@ -1,4 +1,5 @@
 'use client';
+import NextImage from 'next/image';
 import { useLanguage } from './language-provider';
 import { useEffect, useState } from 'react';
 export default function Avatar({ name, version = 0, removed = false, large = false }: {
@@ -19,6 +20,6 @@ export default function Avatar({ name, version = 0, removed = false, large = fal
     const initial = Array.from(name.trim())[0]?.toLocaleUpperCase() || 'U';
     return <span className={'avatar' + (large ? ' settings-avatar' : '')} aria-label={t("{image}的頭貼", { image: name })}>
         {initial}
-        {!removed && loadedSource === source && <img src={source} alt="" onError={() => setLoadedSource('')}/>}
+        {!removed && loadedSource === source && <NextImage unoptimized fill loading="eager" src={source} alt="" onError={() => setLoadedSource('')}/>}
     </span>;
 }

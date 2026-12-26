@@ -3,7 +3,11 @@ import { getCurrentUser } from '../../../lib/auth';
 
 export const dynamic = 'force-dynamic';
 
-export default async function TokyoDemo() {
+export default async function TokyoDemo({ searchParams }: {
+    searchParams: Promise<{ presentation?: string | string[] }>;
+}) {
+    const { presentation } = await searchParams;
     const user = await getCurrentUser();
-    return <TravelApp user={user ? {name:user.fullName || '旅行者', email:user.email} : null} showTokyoDemo/>;
+    return <TravelApp user={user ? {name:user.fullName || '旅行者', email:user.email} : null}
+        initialPreview={presentation === 'seoul' ? 'seoul-presentation' : 'standard'}/>;
 }

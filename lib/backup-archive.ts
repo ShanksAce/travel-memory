@@ -1,4 +1,4 @@
-import {archiveSchema, backupSchema, checksum, decodeBackupPhoto, maxBackupBytes, maxPhotoBytes, photoMetadata, restorePrefix, typeOfPhoto, type Archive} from './backup.ts';
+import {archiveSchema, backupSchema, checksum, decodeBackupPhoto, maxBackupBytes, maxPhotoBytes, photoMetadata, remapStops, restorePrefix, typeOfPhoto, type Archive} from './backup.ts';
 import type {Data,Photo} from './model.ts';
 
 // TM02 + uint32 BE length + raw SHA-256 of the JSON index, then the index and the original files.
@@ -87,13 +87,14 @@ export function addGuestBackup(state:{data:Data;files:Record<string,Blob>},backu
         ids.set(trip.id,id);
         state.data.trips.push({...trip,id});
     }
-    for(const table of ['places','diaries','itinerary','tasks'] as const) {
-        for(const row of backup.index[table]) {
+    const restoredData=remapStops(backup.index);
+    for(const table of ['places','itinerary','diaries','tasks'] as const) {
+        for(const row of restoredData[table]) {
             const list:Data[typeof table][number][]=state.data[table];
-            list.push({...row,id:crypto.randomUUID(),trip_id:ids.get(row.trip_id)!});
+            list.push({...row,id:table==='itinerary'?row.id:crypto.randomUUID(),trip_id:ids.get(row.trip_id)!});
         }
     }
-    for(const [i,photo] of backup.index.photos.entries()) {
+    for(const [i,photo] of restoredData.photos.entries()) {
         const id=crypto.randomUUID();
         state.data.photos.push({...photoMetadata.parse(photo),id,trip_id:ids.get(photo.trip_id)!});
         state.files[id]=backup.files[i];

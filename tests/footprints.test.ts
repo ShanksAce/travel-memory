@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyData, stats, type Place } from '../lib/model.ts';
+import { cities as sampleCities, sampleCopy } from '../lib/trip-samples.ts';
+import { emptyData, stats, worldOverview, type Place } from '../lib/model.ts';
 import { cities } from '../lib/cities.ts';
-import { cityMatches, footprintIdentity, locatedFootprint, validLocation } from '../lib/footprints.ts';
+import { cityMatches, footprintIdentity, footprintLabel, locatedFootprint, validLocation } from '../lib/footprints.ts';
 
 function visit(country:string,city:string,lat=0,lng=0):Place {
     return {country,city,lat,lng,id:city,trip_id:'01',name:city,date:'2026-12-10'};
@@ -43,4 +44,59 @@ test('Offline suggestions resolve, saved coordinates take priority and unknowns 
     assert.equal(locatedFootprint(visit('Ecuador','Quito')),null);
     assert.equal(validLocation(90,10),false);
     assert.equal(validLocation(0,0),false);
+});
+
+const destination = {
+    id:'01', country:'日本', city:'東京', title:'舊行程', description:'',
+    start_date:'2026-12-10', end_date:'2026-12-12', created_at:'2026-11-01',
+};
+
+test('Saved trips count from departure, follow edits, and never write automatic rows to the journal',()=>{
+    const data={...emptyData,trips:[destination]};
+    const before=structuredClone(data);
+    assert.equal(stats(data,'2026-12-09').cities,0);
+    const first=worldOverview(data,'2026-12-10');
+    assert.deepEqual(first.summary,{cities:1,countries:1,days:1,photos:0});
+    assert.equal(first.automatic[0].trip_id,'01');
+    assert.equal(first.automatic[0].date,destination.start_date);
+    assert.deepEqual(data,before);
+    const changed={...data,trips:[{...destination,city:'大阪'}]};
+    assert.deepEqual(worldOverview(changed,'2026-12-20').cities.map(p=>p.city),['大阪']);
+    assert.equal(stats({...changed,trips:[]},'2026-12-20').cities,0);
+});
+
+test('All five saved templates resolve offline and only departed destinations appear',()=>{
+    const trips=sampleCities.map(city=>sampleCopy({city,copyId:crypto.randomUUID(),start:city==='kl'?'2027-01-02':'2026-12-10'},'guest').trip);
+    const data={...emptyData,trips};
+    const current=worldOverview(data,'2026-12-11');
+    assert.equal(current.summary.countries,4);
+    assert.equal(current.summary.cities,4);
+    assert.ok(!current.cities.some(p=>p.city==='吉隆坡'));
+    const all=worldOverview(data,'2027-01-02');
+    assert.equal(all.summary.countries,5);
+    assert.equal(all.cities.length,5);
+    assert.ok(all.cities.every(locatedFootprint));
+    assert.deepEqual(all.cities.map(footprintLabel),['日本 · 東京','臺灣 · 台南','香港','馬來西亞 · 吉隆坡','韓國 · 首爾']);
+    assert.equal(data.places.length,0);
+});
+
+test('Manual coordinates win over the city center and repeat trips keep their own history',()=>{
+    const trips=[destination,{...destination,id:'02',country:'JP',city:'Tokyo',start_date:'2026-12-11'}];
+    const pin=visit('Japan','東京都',35.61,139.55);
+    const places=[pin,visit('日本','大阪'),{...visit('韓國','首爾'),date:'2026-12-12'}];
+    const view=worldOverview({...emptyData,trips,places},'2026-12-11');
+    assert.equal(view.summary.countries,1);
+    assert.equal(view.summary.cities,2);
+    assert.equal(view.visits.length,3);
+    assert.deepEqual(view.automatic.map(p=>p.trip_id),['02']);
+    assert.ok(view.cities.includes(pin));
+    assert.equal(places.length,3);
+});
+
+test('Different countries with identically named cities stay distinct without made-up pins',()=>{
+    const trips=[{...destination,city:'Paris',country:'France'},{...destination,city:'Paris',country:'US',id:'02'}];
+    const view=worldOverview({...emptyData,trips},'2026-12-12');
+    assert.equal(view.summary.countries,2);
+    assert.equal(view.summary.cities,2);
+    assert.equal(view.cities.filter(locatedFootprint).length,1);
 });

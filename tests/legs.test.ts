@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { itineraryInput, type Itinerary } from '../lib/model.ts';
 import { readTransport, routeEndpoint } from '../lib/transport.ts';
-import { dayStops, legChanges } from '../lib/legs.ts';
+import { dayStops, legChanges, reorderDay } from '../lib/legs.ts';
 
 const day = '2026-12-13';
 const tomorrow = '2026-12-14';
@@ -12,6 +12,17 @@ function stop(id: string, time: string, date = day): Itinerary {
         note: 'station note', lat: 35, lng: 139, transport_mode: '步行', transport_minutes: 12,
     };
 }
+test('Moving a block preserves its internal leg, archives changed legs and never rewrites the clock',()=>{
+    const stops=['A','B','C','D'].map((id,i)=>stop(id,'1'+i+':00'));
+    const result=reorderDay(stops,['A','B','C','D'],['C','D','A','B']);
+    assert.deepEqual(dayStops(result).map(s=>s.time),['12:00','13:00','10:00','11:00']);
+    assert.equal(result[1].transport_mode,'步行');
+    assert.equal(result[3].transport_minutes,12);
+    assert.equal(readTransport(result[0].transport_plan)?.review,true);
+    assert.equal(readTransport(result[2].transport_plan)?.review,true);
+    assert.throws(()=>reorderDay(stops,['A','B','C','D'],['A','B','C','E']));
+    assert.throws(()=>reorderDay([...stops,stop('E','',tomorrow)],['A','B','C','D','E'],['E','A','B','C','D']));
+});
 const a = { ...stop('A', '09:00'), transport_mode: '', transport_minutes: null };
 const b = {
     ...stop('B', '10:00'), transport_mode: '大眾運輸', transport_minutes: 20,

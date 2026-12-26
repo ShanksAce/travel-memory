@@ -1,3 +1,4 @@
+import { limitAuth } from '../../../../lib/write-limits';
 import { env } from 'cloudflare:workers';
 import { cookies } from 'next/headers';
 import { languageCookie, selectedLanguage, translate } from '../../../../lib/language';
@@ -13,6 +14,9 @@ const input=z.discriminatedUnion('action',[
 export async function POST(request:Request) {
     try {
         checkOrigin(request);
+        await limitAuth(request,'recovery',6);
+        if (!request.headers.has('content-length')) throw new ApiError(411,'缺少資料長度，請重新送出。');
+        if (Number(request.headers.get('content-length'))>12000) throw new ApiError(413,'資料過大。');
         const body=await request.text();
         if (body.length>3000) throw new ApiError(413,'資料過大。');
         let payload:unknown;

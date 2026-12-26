@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { day, tripInput, placeInput, diaryInput, itineraryInput, taskInput } from './model.ts';
+import { day, stopRef, tripInput, placeInput, diaryInput, itineraryInput, taskInput } from './model.ts';
 
 const id=z.string().min(1).max(150);
 const child=z.object({id,trip_id:id});
@@ -12,6 +12,7 @@ const records=z.object({
     tasks:child.merge(taskInput).array().max(10000),
 });
 export const photoMetadata=child.extend({
+        stop_id:stopRef,
         filename:z.string().min(1).max(200), content_type:z.enum(['image/jpeg','image/png','image/webp']),
         size:z.number().int().positive().max(maxPhotoBytes), date:day, city:z.string().max(160),
         country:z.string().max(160).default(''), region:z.string().max(160).default(''),
@@ -19,6 +20,11 @@ export const photoMetadata=child.extend({
         source:z.string().max(300),caption:z.string().max(1000),
 });
 function validateLinks(data:z.infer<typeof records> & {photos:z.infer<typeof photoMetadata>[]},context:z.RefinementCtx) {
+    const stops=new Map(data.itinerary.map(s=>[s.id,s.trip_id]));
+    for(const row of [...data.photos,...data.diaries]) {
+        if(row.stop_id && stops.get(row.stop_id)!==row.trip_id)
+            context.addIssue({code:'custom',message:'備份格式無效或缺少照片原始檔。'});
+    }
     const tripIds=new Set(data.trips.map(trip=>trip.id));
     for (const key of ['trips','places','diaries','itinerary','tasks','photos'] as const) {
         const seen=new Set<string>();
@@ -30,6 +36,13 @@ function validateLinks(data:z.infer<typeof records> & {photos:z.infer<typeof pho
             seen.add(row.id);
         }
     }
+}
+// Never reuse IDs from a backup, even when the same trip is restored twice.
+export function remapStops<T extends {itinerary:{id:string}[];diaries:{stop_id?:string|null}[];photos:{stop_id?:string|null}[]}>(source:T) {
+    const ids=new Map(source.itinerary.map(s=>[s.id,crypto.randomUUID()]));
+    const linked=<R extends {stop_id?:string|null}>(row:R)=>row.stop_id ? {...row,stop_id:ids.get(row.stop_id)!} : row;
+    return {...source,itinerary:source.itinerary.map(s=>({...s,id:ids.get(s.id)!})),
+        diaries:source.diaries.map(linked),photos:source.photos.map(linked)} as T;
 }
 export const backupSchema=z.object({
     format:z.enum(['travel-memory-backup-v1','travel-memory-guest-v1']),
