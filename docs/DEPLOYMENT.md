@@ -45,15 +45,29 @@ GitHub main
 
 ## 自動部署
 
-v0.3.5 推送 main 或手動觸發均會啟動部署。使用 paths-ignore 後，僅變動根目錄 *.md 或 docs/** 的推送仍跑 CI，但略過部署。修改工作流程本身會觸發部署。未經同步指示不得推送。
+推送 main 或手動觸發均會啟動部署。使用 paths-ignore 後，僅變動根目錄 *.md 或 docs/** 的推送仍跑 CI，但略過部署。修改工作流程本身會觸發部署。未經同步指示不得推送。
 
 1. Node 24 安裝依賴。缺任一部署 Secret 時略過後續部署，須確認 Deploy Worker 步驟。
 2. 獨立執行型別檢查、單元測試及建置。CI 平行執行，整合測試不阻擋部署。
 3. 查找或建立 travel-memory-db 和 travel-memory-photos，寫入建置後的 Wrangler 設定。
-4. 以該設定套用遠端 D1 遷移，成功後才部署 Worker。
-5. 比對同一 SHA 的 CI 和部署紀錄，唯讀驗收 https://travel-memory.uniworld.workers.dev/ 。
+4. 讀取單一現行 Worker 的模組和公開靜態檔。用現行 Worker 同時提供新舊兩版前端檔案，首頁仍使用舊版。
+5. 每隔 30 秒檢查一次首頁、清單及兩版所有檔案的狀態、類型、大小與 SHA-256。連續通過 3 次才套用 D1 遷移並執行 Deploy Worker。最多嘗試 7 次。
+6. 確認新版首頁及兩版檔案連續通過 2 次檢查，再比對同一提交的 CI 與部署紀錄，唯讀驗收[正式站](https://travel-memory.uniworld.workers.dev/)。
 
-Workflow：`.github/workflows/deploy.yml`
+## 版本切換與失敗處理
+
+[發布流程](../.github/workflows/deploy.yml)依序執行，避免兩個作業同時覆蓋正式站。[準備程式](../scripts/release.mjs)需能使用既有權杖讀取 [Worker 版本與模組](https://developers.cloudflare.com/api/workers/versions/methods/get/)。只把程式模組放在過渡版的 server 目錄。公開清單 `/travel-assets.json` 只記錄當版有雜湊檔名的前端檔案、大小與摘要。首度導入沒有清單時，從現有首頁追蹤實際使用的腳本、樣式、延後載入檔案及地圖 Worker。不可重建舊提交來猜檔名。
+
+- 找不到現行版本、流量分配給多個版本、清單與模組不符或檔案驗證失敗時，停止切換，查明原因後用乾淨建置重試。初次建立全新空站需另行規劃。
+- 過渡版驗證失敗時，保留原首頁，不執行後續遷移或切換。新版已切換後若最終驗證失敗，作業會標示失敗，先核對現行版本、資源和 D1 相容性，再決定是否回復至過渡版。沒有自動回滾資料庫。
+- 只保留本次與前一版資源。更早的分頁可能需要重新載入。連續檢查可降低[版本不一致](https://developers.cloudflare.com/workers/versions-and-deployments/version-skew/)的風險，無法代表所有節點。手動單獨上傳新版會略過保護。
+- 優先使用 GitHub 工作流程。手動 `npm run deploy` 也會執行兩步切換，需同樣的 Cloudflare 憑證及正確的 `D1_DATABASE_ID`、`D1_DATABASE_NAME`、`R2_BUCKET_NAME`，不會代為套用遷移。僅在明確授權正式部署後使用。
+
+## 本機切換驗收
+
+在兩個獨立目錄分別建置前後版本。保留舊目錄的 dist，於新目錄使用 Node 24、Chrome 及可由 Node 載入的 playwright-core，執行 `npm run test:switch -- "../old/dist"`。兩份原生建置須有不同的入口檔名，勿傳入含已合併清單的目錄。
+
+測試透過本機 Miniflare 啟動舊版、新版、過渡版與完成切換的新版，模擬 Cloudflare 版本回應並封鎖對外請求。先確認直接交換兩版檔案會發生 404，再驗證不同版本首頁、已開啟分頁、東京範本、地圖、匿名存取與清單輪替。測試不需要正式憑證或真實使用者資料。
 
 ## Cloudflare bindings
 
@@ -144,4 +158,4 @@ Google OAuth 的授權重新導向 URI 為 APP_ORIGIN 加上 /api/auth/google/ca
 
 開放新帳號前，先核對 Google OAuth 發布狀態、授權網域、回呼網址和測試者資格，再檢查 Workers、D1、R2 實際用量及儲存桶的公開存取狀態。應用程式邀請名單與 Google 測試者名單分開管理。本站只要求 `openid email`，符合 [Google 基本身分範圍例外](https://support.google.com/cloud/answer/15549945?hl=en)。若將來新增授權範圍，請重新核對測試者限制。未獲授權時維持名單空白，保留既有登入與訪客模式。
 
-第四階段核對時，正式 D1 已套用至 0005。發布前比對遷移紀錄，依序確認 0006 寫入限制、0007 行程排序及 0008 站點回憶，保留 0008 的 ON DELETE SET NULL。僅在授權發布後套用。
+依 v0.5.0 的交接紀錄，正式 D1 已至 0009。版本切換修正沒有新增遷移。下次發布前再比對實際遷移紀錄，僅在授權發布後套用。

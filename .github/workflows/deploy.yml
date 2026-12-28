@@ -9,6 +9,11 @@ on:
       - 'docs/**'
   workflow_dispatch:
 
+# Never overlap two preparations or cancel a release halfway through a switch.
+concurrency:
+  group: travel-memory-production
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
@@ -83,40 +88,24 @@ jobs:
           fi
 
           echo "D1_DATABASE_ID=$D1_ID" >> "$GITHUB_ENV"
-      - name: Bind existing Cloudflare resources
+      - name: Bind resources and prepare both client versions
         if: steps.secrets.outputs.ready == 'true'
-        shell: bash
-        run: |
-          node <<'NODE'
-          const fs = require('fs');
-          const path = 'dist/server/wrangler.json';
-          const config = JSON.parse(fs.readFileSync(path, 'utf8'));
-
-          config.d1_databases = (config.d1_databases || []).map(binding =>
-            binding.binding === 'DB'
-              ? {
-                  ...binding,
-                  database_name: process.env.D1_DATABASE_NAME,
-                  database_id: process.env.D1_DATABASE_ID,
-                  migrations_dir: '../../drizzle',
-                }
-              : binding
-          );
-
-          config.r2_buckets = (config.r2_buckets || []).map(binding =>
-            binding.binding === 'BUCKET'
-              ? { ...binding, bucket_name: process.env.R2_BUCKET_NAME }
-              : binding
-          );
-
-          fs.writeFileSync(path, JSON.stringify(config, null, 2) + '\n');
-          NODE
+        run: node scripts/release.mjs prepare
+      - name: Stage both asset sets on the current Worker
+        if: steps.secrets.outputs.ready == 'true'
+        run: npx wrangler deploy --config dist/bridge/server/wrangler.json
+      - name: Verify overlap before switching
+        if: steps.secrets.outputs.ready == 'true'
+        run: node scripts/release.mjs bridge
       - name: Apply D1 migrations
         if: steps.secrets.outputs.ready == 'true'
         run: npx wrangler d1 migrations apply DB --remote --config dist/server/wrangler.json
       - name: Deploy Worker
         if: steps.secrets.outputs.ready == 'true'
         run: npx wrangler deploy --config dist/server/wrangler.json
+      - name: Verify new homepage and both asset sets
+        if: steps.secrets.outputs.ready == 'true'
+        run: node scripts/release.mjs final
       - name: Deployment summary
         if: steps.secrets.outputs.ready == 'true'
         run: echo "Travel Memory deployment completed. Open the Cloudflare Workers deployment URL shown above."

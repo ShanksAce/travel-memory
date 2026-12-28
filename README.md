@@ -21,6 +21,8 @@
 
 本機另有 Chrome 和可由 Node 載入的 `playwright-core` 時，可依序執行 `npm run test:local -- --cities` 和 `npm run test:built -- --cities`。兩者在原驗收後加跑[首次載入](tests/startup.mjs)、[城市壓力](tests/city-stress.mjs)與[足跡操作](tests/footprint-ui.mjs)測試，使用獨立瀏覽器、合成旅行與隔離帳號。測試使用本機提供的地圖樣式，仍載入真實地圖程式和 Worker。連線中止 `WSASend #10053` 會使測試失敗。
 
+模擬部署切換請用兩份獨立建置及 `npm run test:switch -- <舊版 dist 目錄>`，詳見[部署與切換驗收](docs/DEPLOYMENT.md)。此測試只連本機。
+
 5181 與 5173 各有獨立瀏覽器訪客資料。從舊網址匯出完整備份後可在新網址還原。Windows 可使用 Configure-Resend.cmd 在本機填入已驗證的寄件地址及 Resend 金鑰。輸入 Gmail 時會改用 onboarding@resend.dev 測試寄件，收件人限 Resend 帳號本人。設定存入 Git 忽略的 .dev.vars，重啟預覽後生效。
 
 ## 本機開啟
@@ -74,9 +76,9 @@ push main
 → GitHub Actions 安裝套件
 → typecheck / domain tests / build
 → 查找或建立 D1、R2 並綁定
-→ 套用 D1 migrations
-→ Wrangler 部署 Worker
-→ workers.dev 固定 HTTPS 網址更新
+→ 用現行 Worker 同時提供新舊兩版前端檔案
+→ 連續驗證兩版檔案後才套用 D1 migrations
+→ 切換新版 Worker，複驗新版首頁和兩版檔案
 ```
 
 若 GitHub Secrets 尚未設定，部署 workflow 會安全略過 Cloudflare deployment，不會讓 secret 出現在 log。
