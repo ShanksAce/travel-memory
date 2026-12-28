@@ -61,8 +61,6 @@
     font-size: 11px;
     font-weight: 600;
 }
-.chips .count { margin-inline-start: 2px; padding-inline-start: 7px; border-inline-start: 1px solid var(--input); }
-.chips button:hover .count { color: inherit; }
 .picker[open] { height: fit-content; max-height: min(590px, 85dvh); padding-inline: 16px; }
 .picker header { flex: none; align-items: flex-start; padding: 2px 6px 14px; }
 .picker header > div { min-width: 0; }

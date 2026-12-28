@@ -140,14 +140,13 @@ export default function CityChips({visits,tripGroups,openVisit}: {visits:Place[]
             cancelAnimationFrame(frame);
             document.fonts.removeEventListener('loadingdone',queueFit);
         };
-    },[cities,tripGroups,t]);
+    },[cities,t]);
     return <>
         <div ref={row} className={'place-chips '+styles.chips} aria-label={t('到訪足跡')}>
             {cities.slice(0,48).map(p=>{
                 const label=footprintLabel(p)+(locatedFootprint(p)?'':' · '+t('待定位'));
                 return <button key={p.id} data-city title={label} onClick={()=>openVisit(p)}>
                     <MapPin size={14} aria-hidden="true"/><span>{label}</span>
-                    <TripCount count={tripGroups.get(cityKey(p))?.trips.length ?? 0}/>
                 </button>;
             })}
             <button ref={more} hidden aria-haspopup="dialog" onClick={()=>setOpen(true)}/>

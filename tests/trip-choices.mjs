@@ -71,6 +71,7 @@ export async function checkTripChoices(browser,base) {
         await seed(page,tokyo,visits);
         assert.equal(await chips.locator('button[data-city]').count(),1);
         assert.equal(await page.locator('.world-stats dd').nth(1).innerText(),'1');
+        assert.equal((await city.innerText()).trim(),'日本 · 東京');
         await city.click();
         await assertChoices(false);
         await cancel();
@@ -138,6 +139,7 @@ export async function checkTripChoices(browser,base) {
             title:i===59?'Trip'.repeat(40):'東京 '+i
         }));
         await seed(page,many,[]);
+        assert.equal((await city.innerText()).trim(),'日本 · 東京');
         await city.click();
         await chooser.waitFor();
         assert.equal(await choices.count(),60);
