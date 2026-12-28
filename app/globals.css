@@ -921,12 +921,32 @@ button:disabled {
 }
 
 .loading {
+    flex-direction: column;
     min-height: 350px;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 12px;
     color: var(--muted-foreground);
+}
+
+.loading [role="status"] {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+/* A native reload link also works if the initial scripts never start. */
+.loading a, .error-banner a {
+    color: var(--primary);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.loading a { animation: show-reload 6s step-end; }
+@keyframes show-reload {
+    from { visibility: hidden; }
+    to { visibility: visible; }
 }
 
 .spin {

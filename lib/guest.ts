@@ -1,15 +1,34 @@
 'use client';
 import { accountRequest } from './account-request';
-import { parse } from 'exifr';
 import { emptyData, day, type Data } from './model';
 import { reversePhotoLocation } from './photo-location';
 import { nearestCity } from './cities';
 import { applyGuestRecord, type TravelAction } from './guest-records';
 import { reorderDay } from './legs';
-import { sampleCopy } from './trip-samples';
 import { importGuestRecords, type ConfirmGuestCopy } from './guest-import';
+export const loadFailed = '載入失敗，請重新載入。';
 export type GuestPhoto = Data['photos'][number] & { local_url?: string };
-function openStore(): Promise<IDBDatabase> { return new Promise((resolve,reject)=>{const r=indexedDB.open('travel-memory-guest',1);r.onupgradeneeded=()=>r.result.createObjectStore('state');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(Error('無法開啟瀏覽器儲存空間。'));}); }
+function openStore(signal?: AbortSignal): Promise<IDBDatabase> {
+    return new Promise((resolve,reject)=>{
+        signal?.throwIfAborted();
+        const request = indexedDB.open('travel-memory-guest',1);
+        let cancelled = false;
+        const cancel = () => {
+            cancelled = true;
+            signal?.removeEventListener('abort',cancel);
+            reject(Error('無法開啟瀏覽器儲存空間。'));
+        };
+        signal?.addEventListener('abort',cancel,{once:true});
+        request.onblocked = request.onerror = cancel;
+        request.onupgradeneeded = () => request.result.createObjectStore('state');
+        request.onsuccess = () => {
+            signal?.removeEventListener('abort',cancel);
+            // An open request cannot be aborted. Release connections arriving after a retry.
+            if (cancelled) request.result.close();
+            else resolve(request.result);
+        };
+    });
+}
 export type GuestState = {
     data: Data;
     files: Record<string, Blob>;
@@ -17,11 +36,20 @@ export type GuestState = {
 };
 
 // Read and check the latest revision inside the same IndexedDB transaction as the write.
-async function journal(update?: (current: GuestState) => GuestState): Promise<GuestState> {
-    const db = await openStore();
+async function journal(update?: (current: GuestState) => GuestState, signal?: AbortSignal): Promise<GuestState> {
+    const db = await openStore(signal);
+    let reading: IDBTransaction | undefined;
+    const cancel = () => {
+        try { reading?.abort(); } catch { /* transaction already finished */ }
+    };
     try {
+        signal?.throwIfAborted();
         return await new Promise<GuestState>((resolve, reject) => {
             const tx = db.transaction('state', update ? 'readwrite' : 'readonly');
+            if (signal && !update) {
+                reading = tx;
+                signal.addEventListener('abort',cancel,{once:true});
+            }
             const records = tx.objectStore('state');
             const request = records.get('journal');
             let state: GuestState;
@@ -41,11 +69,12 @@ async function journal(update?: (current: GuestState) => GuestState): Promise<Gu
             tx.onabort = () => reject(Error('瀏覽器儲存失敗，可能空間不足。請先匯出備份。'));
         });
     } finally {
+        signal?.removeEventListener('abort',cancel);
         db.close();
     }
 }
 
-export function guestSnapshot() { return journal(); }
+export function guestSnapshot(signal?: AbortSignal) { return journal(undefined,signal); }
 export function updateGuest(update: (current: GuestState) => GuestState) { return journal(update); }
 function store(write?: GuestState) {
     if (!write) return guestSnapshot();
@@ -54,10 +83,16 @@ function store(write?: GuestState) {
         return write;
     });
 }
-export async function guestData() {const state=await store();const data=state.data;data.photos=data.photos.map(p=>({...p,local_url:state.files[p.id]?URL.createObjectURL(state.files[p.id]):''}));return data;}
+export async function guestData(signal?: AbortSignal) {
+    const {data,files}=await guestSnapshot(signal);
+    signal?.throwIfAborted();
+    data.photos=data.photos.map(p=>({...p,local_url:files[p.id]?URL.createObjectURL(files[p.id]):''}));
+    return data;
+}
 export async function guestAction(input: TravelAction) {
  const state=await store(), data=state.data;
  if(input.action==='seed') {
+    const {sampleCopy} = await import('./trip-samples').catch(()=>{ throw Error(loadFailed); });
     const {trip,stops,photos,diaries,tasks} = sampleCopy(input.data, 'guest');
     if (!data.trips.some(t=>t.id===trip.id)) {
         data.trips.push(trip);
@@ -88,7 +123,9 @@ export async function guestAction(input: TravelAction) {
  await store(state);
  return result;
 }
-export async function guestUpload(form:FormData){const state=await store(),file=form.get('file'),trip=state.data.trips.find(t=>t.id===form.get('trip_id'));if(!trip||!(file instanceof File))throw Error('請先建立旅行並選擇照片。');if(file.size>12*1024*1024||!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('請上傳 12 MB 以內的 JPEG、PNG 或 WebP。');let exif:{DateTimeOriginal?:unknown;CreateDate?:unknown;latitude?:number;longitude?:number}={};try{exif=await parse(await file.arrayBuffer(),{gps:true})||{};}catch{}
+export async function guestUpload(form:FormData){const state=await store(),file=form.get('file'),trip=state.data.trips.find(t=>t.id===form.get('trip_id'));if(!trip||!(file instanceof File))throw Error('請先建立旅行並選擇照片。');if(file.size>12*1024*1024||!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('請上傳 12 MB 以內的 JPEG、PNG 或 WebP。');
+ const {parse}=await import('exifr').catch(()=>{ throw Error(loadFailed); });
+ let exif:{DateTimeOriginal?:unknown;CreateDate?:unknown;latitude?:number;longitude?:number}={};try{exif=await parse(await file.arrayBuffer(),{gps:true})||{};}catch{}
  const taken=exif.DateTimeOriginal||exif.CreateDate, date=form.get('use_selected_date')==='1'?day.parse(form.get('date')):taken instanceof Date&&!isNaN(taken.getTime())?[taken.getFullYear(),String(taken.getMonth()+1).padStart(2,'0'),String(taken.getDate()).padStart(2,'0')].join('-'):trip.start_date;
  const lat=typeof exif.latitude==='number'&&Math.abs(exif.latitude)<=90?exif.latitude:null,lng=typeof exif.longitude==='number'&&Math.abs(exif.longitude)<=180?exif.longitude:null;
  const suggested=lat!==null&&lng!==null?nearestCity(lat,lng):null;

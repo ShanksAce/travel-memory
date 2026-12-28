@@ -1,5 +1,6 @@
 // Optional Chrome suite. The runner supplies an isolated local Worker and a fresh browser profile.
 import assert from 'node:assert/strict';
+import { checkStartup } from './startup.mjs';
 import { checkTripChoices } from './trip-choices.mjs';
 import { checkFootprints, checkVisitAccounts, openTripVisits } from './footprint-ui.mjs';
 import { createRequire } from 'node:module';
@@ -184,6 +185,7 @@ try {
     await checkFootprints(browser,base);
     await checkVisitAccounts(browser,base);
     await checkTripChoices(browser,base);
+    await checkStartup(browser,base);
 } finally {
     await browser.close();
 }

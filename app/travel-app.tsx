@@ -4,7 +4,7 @@ import Image from 'next/image';
 import type { Entity, TravelAction } from '../lib/guest-records';
 import { useLanguage } from './language-provider';
 import { formatPhotoSource } from '../lib/language';
-import { useMemo, useCallback, useState, useEffect, useRef, type FormEvent, type InputHTMLAttributes } from 'react';
+import { lazy, useMemo, useCallback, useState, useEffect, useRef, type FormEvent, type InputHTMLAttributes } from 'react';
 import { ArrowDownWideNarrow, Compass, Plane, MapPin, Footprints, Camera, BookOpen, Plus, ArrowUpRight, ArrowLeft, CalendarDays, ChevronRight, Check, CheckCircle2, Trash2, Pencil, X, Download, Search, type LucideIcon, LoaderCircle, ListChecks, LogOut, Settings2, Upload, ArrowRight } from 'lucide-react';
 import WorldMap from './world-map';
 import WorldGlobe from './world-globe';
@@ -13,15 +13,13 @@ import CityChips, { CityTripPicker } from './city-chips';
 import CountryFootprints from './country-footprints';
 import Avatar from './avatar';
 import StopOrder from './stop-order';
-import StopSearch from './stop-search';
+import FeatureBoundary from './feature-boundary';
 import TransportSheet, { PriorTransport } from './transport-sheet';
 import { readTransport, formatRouteDistance } from '../lib/transport';
 import { transportModes, type Itinerary, type Place, type Diary, type Task } from '../lib/model';
 import { compareStops } from '../lib/legs';
 import { timelineDays } from '../lib/timeline';
-import {guestData, guestAction, guestUpload, importGuest, type GuestPhoto} from '../lib/guest';
-import { downloadFullBackup } from '../lib/backup-client';
-import TokyoPreview from './tokyo-preview';
+import {loadFailed, guestData, guestSnapshot, guestAction, guestUpload, importGuest, type GuestPhoto} from '../lib/guest';
 import TravelTimeline from './travel-timeline';
 import { photoNeedsReview } from '../lib/timeline';
 import { type Data, type Trip, type Photo, emptyData, daysBetween, status, stats, worldOverview, today } from '../lib/model';
@@ -30,6 +28,12 @@ import { cityKey, locatedFootprint, orderTrips, tripsByCity, type TripOrder } fr
 import FootprintFields from './footprint-fields';
 import { accountChanged, accountRequest } from '../lib/account-request';
 import FootprintManager from './footprint-manager';
+// Leave room for a consistently slow connection on the second read.
+const firstReadMs = 6000;
+const lastReadMs = 9000;
+// Keep the sample catalog out of the initial journal read.
+const TokyoPreview = lazy(() => import('./tokyo-preview'));
+const StopSearch = lazy(() => import('./stop-search'));
 const cover = 'https://upload.wikimedia.org/wikipedia/commons/d/dc/Skyscrapers_of_Shinjuku_2009_January_%28revised%29.jpg';
 type View = 'world' | 'trips' | 'photos' | 'diaries';
 type Draft = Partial<Trip & Diary & Itinerary & Task & Photo>;
@@ -90,8 +94,19 @@ export default function TravelApp({ user, initialPreview }: {
     const cityTrips = useMemo(()=>tripsByCity(data.trips,data.places),[data.trips,data.places]);
     const choices = choiceCity && cityTrips.get(cityKey(choiceCity));
     const [guestCount, setGuestCount] = useState(0);
+    const [startupError,setStartupError] = useState('');
+    const reloadPath = initialPreview === 'seoul-presentation' ? '/demo/tokyo?presentation=seoul' :
+        initialPreview ? '/demo/tokyo' : '/';
     const [previewMode, setPreviewMode] = useState(initialPreview);
-    useEffect(()=>{if(user) void guestData().then(d=>setGuestCount(d.trips.length + d.places.filter(p=>!p.trip_id).length)).catch(()=>{});},[user]);
+    useEffect(()=>{
+        if (!user) return;
+        const controller=new AbortController();
+        const timeout=window.setTimeout(()=>controller.abort(),lastReadMs);
+        void guestSnapshot(controller.signal).then(({data})=>{
+            if (!controller.signal.aborted) setGuestCount(data.trips.length + data.places.filter(p=>!p.trip_id).length);
+        }).catch(()=>{}).finally(()=>window.clearTimeout(timeout));
+        return ()=>{ controller.abort(); window.clearTimeout(timeout); };
+    },[user]);
     const [reviewOnly, setReviewOnly] = useState(false);
     const [planDate, setPlanDate] = useState(''), [pinItem, setPinItem] = useState<Itinerary | null>(null), [focusedPlace, setFocusedPlace] = useState<string | null>(null);
     const [transportStop, setTransportStop] = useState<string | null>(null);
@@ -108,26 +123,52 @@ export default function TravelApp({ user, initialPreview }: {
     const trip = data.trips.find(t => t.id === selected);
     const {summary, visits, cities:datedVisits, automatic} = useMemo(() => worldOverview(data, clock), [data, clock]);
     const next = data.trips.filter(t => t.end_date >= clock).sort((a, b) => a.start_date.localeCompare(b.start_date))[0];
-    const load = useCallback((signal?: AbortSignal) => {
-        const pending = user ? request<Data>(user.userId, '/api/data', {signal}) : guestData();
-        return pending.then(snapshot => {
-            if (signal?.aborted) return false;
-            setData(snapshot);
+    const userId = user?.userId;
+    const read = useCallback((signal?: AbortSignal) => userId
+        ? request<Data>(userId, '/api/data', {signal})
+        : guestData(signal), [userId]);
+    const load = useCallback(async () => {
+        try {
+            setData(await read());
             setError('');
             return true;
-        }).catch((error: unknown) => {
-            if (!signal?.aborted) setError(error instanceof Error ? error.message : '操作失敗，請稍後重試。');
+        } catch (reason) {
+            setError(reason instanceof Error ? reason.message : '操作失敗，請稍後重試。');
             return false;
-        }).finally(() => {
-            if (!signal?.aborted) setLoading(false);
-        });
-    }, [user]);
+        }
+    }, [read]);
     useEffect(() => {
-        const controller = new AbortController();
-        void load(controller.signal);
-        const timer = setInterval(() => setClock(today()), 60000);
-        return () => { controller.abort(); clearInterval(timer); };
-    }, [load]);
+        // Retry only the initial read. Never repeat an action or replace unread data with zeros.
+        let controller: AbortController;
+        let deadline: number;
+        function start(retry: boolean) {
+            controller = new AbortController();
+            const {signal} = controller;
+            deadline = window.setTimeout(() => {
+                controller.abort();
+                if (retry) start(false);
+                else setStartupError(loadFailed);
+            }, retry ? firstReadMs : lastReadMs);
+            read(signal).then(snapshot => {
+                if (signal.aborted) return;
+                window.clearTimeout(deadline);
+                setData(snapshot);
+                setLoading(false);
+            }, reason => {
+                if (signal.aborted) return;
+                window.clearTimeout(deadline);
+                setStartupError(reason instanceof Error && reason.message === accountChanged
+                    ? accountChanged : loadFailed);
+            });
+        }
+        start(true);
+        const clockTimer = setInterval(() => setClock(today()), 60000);
+        return () => {
+            controller.abort();
+            window.clearTimeout(deadline);
+            clearInterval(clockTimer);
+        };
+    }, [read]);
     useEffect(() => { if (message) {
         const t = setTimeout(() => setMessage(''), 4500);
         return () => clearTimeout(t);
@@ -146,7 +187,8 @@ export default function TravelApp({ user, initialPreview }: {
         confirmDialog.current?.close(); }, [pendingDelete]);
     const dataRef = useRef(data);
     useEffect(()=>{ dataRef.current = data; }, [data]);
-    useEffect(() => { const context = (document as ToolDocument).modelContext; if (!context?.registerTool)
+    useEffect(() => { if (loading) return;
+        const context = (document as ToolDocument).modelContext; if (!context?.registerTool)
         return; const controller = new AbortController(); const register = async () => { try {
         await context.registerTool({ name: 'list_travel_memories', title: '查看旅行手帳', description: 'Read the signed-in user’s saved trips and visit statistics. This does not modify records.', inputSchema: { type: 'object', properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true, untrustedContentHint: true }, execute(input: unknown) { if (input === null || typeof input !== 'object' || Object.keys(input).length)
                 throw Error('Expected empty object'); return { trips: dataRef.current.trips, statistics: stats(dataRef.current) }; } }, { signal: controller.signal });
@@ -156,7 +198,7 @@ export default function TravelApp({ user, initialPreview }: {
     }
     catch (e) {
         console.info('Optional browser tool unavailable', e);
-    } }; void register(); return () => controller.abort(); }, [user]);
+    } }; void register(); return () => controller.abort(); }, [user, loading]);
     function navigate(v: View) { setFootprints(null); setView(v); setSelected(null); setSearch(''); setFilter('全部'); window.scrollTo(0, 0); }
     function openTrip(id: string, tab: 'plan'|'photos'|'diaries' = 'plan') { setFootprints(null); setSelected(id); setDetailTab(tab); setPlanDate(''); setPinItem(null); setFocusedPlace(null); setView('trips'); setSearch(''); setError(''); window.scrollTo(0, 0); }
     function manageFootprints(query='', solo=false, city?:string) {
@@ -271,7 +313,7 @@ export default function TravelApp({ user, initialPreview }: {
     } if (files.length > 20) {
         setError(tr("每次最多上傳 20 張照片。"));
         return;
-    } setBusy(true); setError(''); let saved = 0; const failures: string[] = []; for (const file of Array.from(files)) {
+    } setBusy(true); setError(''); let saved = 0; let unavailable = false; const failures: string[] = []; for (const file of Array.from(files)) {
         setUploadProgress(tr("正在整理照片（{current} / {total}）", { current: saved + failures.length + 1, total: files.length }));
         try {
             const form = new FormData();
@@ -287,10 +329,13 @@ export default function TravelApp({ user, initialPreview }: {
             saved++;
         }
         catch (e) {
+            if (e instanceof Error && e.message === loadFailed) { unavailable = true; break; }
             failures.push(file.name + '：' + (e as Error).message);
         }
     } await load(); setBusy(false); setUploadProgress(''); if (fileInput.current)
-        fileInput.current.value = ''; if (failures.length)
+        fileInput.current.value = '';
+    if (unavailable) setError(loadFailed);
+    else if (failures.length)
         setError(tr("已儲存 {count} 張照片。{error}", { count: saved, error: failures.map(value => tr(value)).join(" · ") }));
     else
         setMessage(tr("{count} 張照片已整理完成。", { count: saved })); }
@@ -302,7 +347,10 @@ export default function TravelApp({ user, initialPreview }: {
     async function exportData() {
         setBusy(true);
         setError('');
-        try { await downloadFullBackup({guest:true}); }
+        try {
+            const {downloadFullBackup} = await import('../lib/backup-client').catch(()=>{ throw Error(loadFailed); });
+            await downloadFullBackup({guest:true});
+        }
         catch (e) { setError((e as Error).message); }
         finally {setBusy(false);}
     }
@@ -380,12 +428,12 @@ export default function TravelApp({ user, initialPreview }: {
                         <a className="icon-button" href="/settings" aria-label={tr("設定")} title={tr("設定")}><Settings2 size={17}/></a>
                         <a className="button" href="/signin-with-chatgpt?return_to=/" target="_top">{tr("登入")}</a>
                     </>}
-                    <button className="button primary" onClick={() => create('trip')}><Plus size={15} aria-hidden="true"/>{tr("建立旅行")}</button>
+                    <button className="button primary" disabled={loading} onClick={() => create('trip')}><Plus size={15} aria-hidden="true"/>{tr("建立旅行")}</button>
                 </div>
             </div>
         </header>
         <main className={isWorld ? 'main world-main' : 'main content-frame'}>
-            {user && guestCount > 0 && <div className="guest-banner">
+            {user && !loading && guestCount > 0 && <div className="guest-banner">
                 <span>{tr("此瀏覽器有 {count} 筆訪客紀錄。", { count: guestCount })}</span>
                 <button className="text-button" disabled={busy} onClick={async () => {
                     setBusy(true);
@@ -404,10 +452,15 @@ export default function TravelApp({ user, initialPreview }: {
             </div>}
             {!user && <div className="guest-banner">
                 <span><strong>{tr("訪客模式")}</strong> {tr("· 紀錄僅儲存在此瀏覽器。")}</span>
-                <button className="text-button" disabled={busy} onClick={() => void exportData()}>{tr("匯出備份")}</button>
+                <button className="text-button" disabled={busy || loading} onClick={() => void exportData()}>{tr("匯出備份")}</button>
             </div>}
-            {error && !modal && !pendingDelete && <div className="error-banner" role="alert">{tr(error)}<button onClick={() => error===accountChanged ? window.location.reload() : void load()}>{tr("重新載入")}</button></div>}
-            {loading ? <div className="loading"><LoaderCircle className="spin"/>{tr("正在打開你的行旅錄…")}</div> : <>
+            {error && !modal && !pendingDelete && <div className="error-banner" role="alert">{tr(error)}<button onClick={() => error===accountChanged || error===loadFailed ? window.location.reload() : void load()}>{tr("重新載入")}</button></div>}
+            {startupError ? <div className="error-banner" role="alert">
+                {tr(startupError)} <a href={reloadPath}>{tr("重新載入")}</a>
+            </div> : loading ? <div className="loading">
+                <div role="status"><LoaderCircle className="spin"/>{tr("正在打開你的行旅錄…")}</div>
+                <a href={reloadPath}>{tr("重新載入")}</a>
+            </div> : <>
                 {!isWorld && !trip && !footprints && <header className="page-heading">
                     <h1>{tr(navs.find(item => item.id === view)?.name ?? "")}</h1>
                     {isTripList && <button type="button" className="button trip-footprints-link" onClick={()=>manageFootprints()}>
@@ -573,13 +626,15 @@ export default function TravelApp({ user, initialPreview }: {
         setReplayOpen(false);setPlanDate(date);setPinItem(null);setFocusedPlace(stopId || null);setDetailTab('plan');
         if(stopId) requestAnimationFrame(()=>document.getElementById('route-stop-'+stopId)?.scrollIntoView({block:'nearest'}));
     }}/>}
-    {previewMode && !loading && <TokyoPreview seoulPresentation={previewMode === 'seoul-presentation'} onClose={closePreview} onSave={saveTokyo}/>}
+    {previewMode && !loading && <FeatureBoundary onDismiss={closePreview}>
+        <TokyoPreview seoulPresentation={previewMode === 'seoul-presentation'} onClose={closePreview} onSave={saveTokyo}/>
+    </FeatureBoundary>}
     <input type="file" hidden multiple accept="image/jpeg,image/png,image/webp" ref={fileInput} onChange={e => void upload(e.target.files)}/>
     {(message || uploadProgress) && <div className="toast" role="status">{busy ? <LoaderCircle className="spin" size={18}/> : <CheckCircle2 size={18}/>} {uploadProgress || message}</div>}
     <dialog ref={dialog} className="form-dialog" onCancel={e => { if (busy)
         e.preventDefault();
     else
-        setModal(null); }}>{modal && <><div className="dialog-header"><div><h2>{tr(formTitles[modal.entity][modal.record?.id ? "edit" : "create"])}</h2></div><button className="icon-button" aria-label={tr("關閉")} disabled={busy} onClick={() => setModal(null)}><X /></button></div><form key={modal.entity + (modal.record?.id || 'new') + String(modal.lat)} onSubmit={save}><Fields modal={modal} trips={data.trips} stops={data.itinerary}/>{error && <div className="form-error" role="alert">{tr(error)}</div>}<div className="dialog-footer"><button type="button" className="button" disabled={busy} onClick={() => setModal(null)}>{tr("取消")}</button><button className="button primary" disabled={busy}>{busy ? <LoaderCircle size={17} className="spin"/> : <Check size={17}/>}{tr(modal.entity === "trip" ? "儲存旅行" : "儲存紀錄")}</button></div></form></>}</dialog>
+        setModal(null); }}>{modal && <><div className="dialog-header"><div><h2>{tr(formTitles[modal.entity][modal.record?.id ? "edit" : "create"])}</h2></div><button className="icon-button" aria-label={tr("關閉")} disabled={busy} onClick={() => setModal(null)}><X /></button></div><FeatureBoundary><form key={modal.entity + (modal.record?.id || 'new') + String(modal.lat)} onSubmit={save}><Fields modal={modal} trips={data.trips} stops={data.itinerary}/>{error && <div className="form-error" role="alert">{tr(error)}</div>}<div className="dialog-footer"><button type="button" className="button" disabled={busy} onClick={() => setModal(null)}>{tr("取消")}</button><button className="button primary" disabled={busy}>{busy ? <LoaderCircle size={17} className="spin"/> : <Check size={17}/>}{tr(modal.entity === "trip" ? "儲存旅行" : "儲存紀錄")}</button></div></form></FeatureBoundary></>}</dialog>
     <dialog ref={confirmDialog} className="form-dialog small-dialog" onCancel={() => { if (!busy)
         setPendingDelete(null); }}>{pendingDelete && <><h2>{tr(pendingDelete.entity === "trip" ? "確定刪除這趟旅行？" : "確定刪除這筆紀錄？")}</h2><p className="confirm-text">{pendingDelete.entity === 'trip' ? tr("這趟旅行的照片、日記、行程和足跡都會一起刪除。") : tr("刪除後無法復原。")}</p>{error && <div className="form-error">{tr(error)}</div>}<div className="dialog-footer"><button className="button" disabled={busy} onClick={() => setPendingDelete(null)}>{tr("保留")}</button><button className="button danger" disabled={busy} onClick={remove}>{busy ? tr("刪除中…") : tr("確定刪除")}</button></div></>}</dialog>
     <dialog ref={lightbox} className="photo-dialog" onCancel={() => setPhoto(null)}>{photo && <><button className="photo-close icon-button" aria-label={tr("關閉照片")} onClick={() => setPhoto(null)}><X /></button><Image unoptimized width={960} height={640} loading="eager" className="lightbox-img" src={(photo as GuestPhoto).local_url || '/api/photos/' + photo.id} alt={photo.caption || photo.filename}/><div className="photo-detail"><h3>{photo.caption || photo.filename}</h3><p>{photo.date} · {photoCity(photo.city)}</p><p className="helper">{formatPhotoSource(language, photo.source)}</p>{photo.lat !== null && photo.lng !== null && <p className="helper">GPS：{photo.lat.toFixed(5)}, {photo.lng.toFixed(5)}</p>}<div className="row"><a className="button" href={(photo as GuestPhoto).local_url || '/api/photos/' + photo.id} download={photo.filename}><Download size={16}/>{tr("下載原始照片")}</a><button className="button" onClick={() => { setPhoto(null); create('photo', photo.trip_id, { record: photo }); }}><Pencil size={15}/>{tr("編輯照片資訊")}</button><button className="icon-button" aria-label={tr("刪除照片")} onClick={() => { setPhoto(null); setPendingDelete({ entity: 'photo', record: photo }); }}><Trash2 size={17}/></button></div></div></>}</dialog>

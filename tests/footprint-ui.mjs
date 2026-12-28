@@ -223,9 +223,24 @@ export async function checkVisitAccounts(browser,base) {
         await dialog.waitFor({state:'hidden'});
         await login('integration');
         const initial=await data();
-        await page.reload();
+        // Delay only the first authenticated read, never replay a write or import.
+        const endpoint=base+'/api/data';
+        let reads=0;
+        await page.route(endpoint, async route=>{
+            assert.equal(route.request().method(),'GET');
+            if (++reads===1) {
+                await new Promise(resolve=>setTimeout(resolve,7000));
+                await route.abort().catch(()=>{});
+            } else await route.continue();
+        });
+        await page.reload({waitUntil:'domcontentloaded'});
         const upload=button('匯入我的帳號');
         await upload.waitFor();
+        await page.unrouteAll({behavior:'wait'});
+        assert.equal(reads,2);
+        assert.equal(await page.locator('.error-banner').count(),0);
+        assert.deepEqual(await data(),initial);
+        console.log('PASS one stalled signed-in read retries once without importing the guest journal');
         // Change the shared session without refreshing the first tab.
         await login('b');
         const other=await data();
