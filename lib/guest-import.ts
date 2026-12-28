@@ -11,6 +11,7 @@ const entities = {
     trips: 'trip', places: 'place', diaries: 'diary', itinerary: 'itinerary', tasks: 'task', photos: 'photo',
 } as const;
 type Table = keyof typeof entities;
+type ImportGroup = { tripId:string; title:string; items:{table:Table; row:Row; key:string}[] };
 const tables = Object.keys(entities) as Table[];
 const failed = '無法確認帳號是否已收到所有紀錄，訪客資料仍保留，請稍後重試。';
 
@@ -54,19 +55,28 @@ export async function importGuestRecords(
     const prior = JSON.parse(storage.getItem(key) || '{}');
     const marks: Record<string, Mark> = prior.version === 2 ? prior.items : {};
     const persist = () => storage.setItem(key, JSON.stringify({ version: 2, items: marks }));
-    const groups = new Map(local.data.trips.map(trip => [trip.id, [] as {table: Table; row: Row; key: string}[]]));
+    const groups: ImportGroup[] = local.data.trips.map(trip => ({tripId:trip.id, title:trip.title, items:[]}));
+    const trips = new Map(groups.map(group => [group.tripId, group]));
+    if (trips.has('') || trips.size !== groups.length) throw Error(failed);
     const localKeys = new Set<string>();
     for (const table of tables) {
         const rows = table === 'itinerary' ? [...local.data.itinerary].sort(compareStops) : local.data[table];
         for (const row of rows) {
-            const group = groups.get(table !== 'trips' && 'trip_id' in row ? row.trip_id : row.id);
-            if (!group) throw Error(failed);
             const itemKey = table + ':' + row.id;
-            group.push({ table, row, key: itemKey });
+            if (localKeys.has(itemKey)) throw Error(failed);
+            const item = { table, row, key:itemKey };
+            if (table === 'places' && 'trip_id' in row && row.trip_id === '' && 'name' in row) {
+                // Each standalone visit retries independently, even for repeated visits to one city.
+                groups.push({tripId:'', title:[row.country,row.city,row.date].join(' · '), items:[item]});
+            } else {
+                const group = trips.get(table !== 'trips' && 'trip_id' in row ? row.trip_id : row.id);
+                if (!group) throw Error(failed);
+                group.items.push(item);
+            }
             localKeys.add(itemKey);
         }
     }
-    if (!groups.size) return 0;
+    if (!groups.length) return 0;
     async function api<T = {id: string}>(url: string, init?: RequestInit): Promise<T> {
         const response = await request(url, init).catch(() => { throw Error(failed); });
         const result = await response.json().catch(() => { throw Error(failed); }) as T & {error?: string};
@@ -91,17 +101,18 @@ export async function importGuestRecords(
         const remote = account.get(key.split(':', 1)[0] + ':' + mark.id);
         if (remote && 'trip_id' in remote) removedFrom.add(remote.trip_id);
     }
-    for (const trip of local.data.trips) {
-        const items = groups.get(trip.id)!;
-        const tripMark = marks['trips:' + trip.id];
-        let conflict = !!tripMark && removedFrom.has(tripMark.id);
+    // A trip's server ID becomes available only after its first save.
+    const mappedTrip = (tripId:string) => tripId === '' ? '' : marks['trips:' + tripId]?.id;
+    for (const {tripId:localTripId, title, items} of groups) {
+        const remoteTripId = mappedTrip(localTripId);
+        let conflict = !!remoteTripId && removedFrom.has(remoteTripId);
         for (const item of items) {
             if (conflict) break;
             const mark = marks[item.key];
             if (!mark) continue;
             const remote = account.get(item.table + ':' + mark.id);
             if (!remote && mark.pending) continue;
-            if (remote && (!('trip_id' in remote) || remote.trip_id === tripMark?.id)) {
+            if (remote && (!('trip_id' in remote) || remote.trip_id === remoteTripId)) {
                 const hash = await fingerprint(item.table, remote);
                 if (hash === mark.hash || hash === await fingerprint(item.table, item.row)) continue;
             }
@@ -109,7 +120,7 @@ export async function importGuestRecords(
             break;
         }
         if (conflict) {
-            if (!await confirmCopy?.(trip.title)) throw Error('匯入已暫停，訪客紀錄仍保留在此瀏覽器。');
+            if (!await confirmCopy?.(title)) throw Error('匯入已暫停，訪客紀錄仍保留在此瀏覽器。');
             for (const entry of items) delete marks[entry.key];
             persist();
         }
@@ -127,7 +138,7 @@ export async function importGuestRecords(
             const hash = await fingerprint(table, row);
             const id = saved?.id ?? crypto.randomUUID();
             if (!remote || hash !== await fingerprint(table, remote)) {
-                const tripId = marks['trips:' + trip.id]?.id;
+                const tripId = mappedTrip(localTripId);
                 // Persist the new ID before sending. If the response is lost, the next
                 // attempt can find the committed row without creating another copy.
                 if (!remote) {
@@ -162,10 +173,10 @@ export async function importGuestRecords(
 
     // Only a fresh server read can confirm the full import, including already mapped items.
     const verified = index(await api<Data>('/api/data'));
-    for (const [tripId, items] of groups) for (const {table, row, key: itemKey} of items) {
+    for (const {tripId, items} of groups) for (const {table, row, key: itemKey} of items) {
         const mark = marks[itemKey];
         const remote = verified.get(table + ':' + mark.id);
-        if (!remote || ('trip_id' in remote && remote.trip_id !== marks['trips:' + tripId].id)
+        if (!remote || ('trip_id' in remote && remote.trip_id !== mappedTrip(tripId))
             || ('size' in row && (!('size' in remote) || remote.size !== row.size))
             || await fingerprint(table, remote) !== mark.hash) throw Error(failed);
     }
@@ -176,5 +187,5 @@ export async function importGuestRecords(
         return { data: structuredClone(emptyData), files: {} };
     });
     storage.removeItem(key);
-    return groups.size;
+    return groups.length;
 }

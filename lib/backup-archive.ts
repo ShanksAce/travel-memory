@@ -1,4 +1,4 @@
-import {archiveSchema, backupSchema, checksum, decodeBackupPhoto, maxBackupBytes, maxPhotoBytes, photoMetadata, remapStops, restorePrefix, typeOfPhoto, type Archive} from './backup.ts';
+import {archiveSchema, backupSchema, checksum, decodeBackupPhoto, maxBackupBytes, maxPhotoBytes, photoMetadata, remapPlaces, remapStops, restorePrefix, typeOfPhoto, type Archive} from './backup.ts';
 import type {Data,Photo} from './model.ts';
 
 // TM02 + uint32 BE length + raw SHA-256 of the JSON index, then the index and the original files.
@@ -80,7 +80,8 @@ export async function readArchive(file:Blob):Promise<ValidatedBackup> {
 
 export function addGuestBackup(state:{data:Data;files:Record<string,Blob>},backup:ValidatedBackup) {
     const prefix=restorePrefix(backup.digest);
-    if(state.data.trips.some(trip=>trip.id.startsWith(prefix))) return false;
+    if(state.data.trips.some(trip=>trip.id.startsWith(prefix)) ||
+        state.data.places.some(place=>!place.trip_id && place.id.startsWith(prefix))) return false;
     const ids=new Map<string,string>();
     for(const trip of backup.index.trips) {
         const id=prefix+crypto.randomUUID();
@@ -88,7 +89,8 @@ export function addGuestBackup(state:{data:Data;files:Record<string,Blob>},backu
         state.data.trips.push({...trip,id});
     }
     const restoredData=remapStops(backup.index);
-    for(const table of ['places','itinerary','diaries','tasks'] as const) {
+    state.data.places.push(...remapPlaces(restoredData.places,ids,prefix));
+    for(const table of ['itinerary','diaries','tasks'] as const) {
         for(const row of restoredData[table]) {
             const list:Data[typeof table][number][]=state.data[table];
             list.push({...row,id:table==='itinerary'?row.id:crypto.randomUUID(),trip_id:ids.get(row.trip_id)!});

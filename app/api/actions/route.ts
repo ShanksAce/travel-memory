@@ -20,12 +20,53 @@ function importGuard(columns: string[], expected: z.infer<typeof envelope>['if_u
     if (columns.some(column => !Object.hasOwn(expected, column))) throw new ApiError(400, conflict);
     return { sql: columns.map(column => ' AND ' + column + ' IS ?').join(''), values: columns.map(column => expected[column]) };
 }
-const tables = { place: 'places', diary: 'diaries', itinerary: 'itinerary', task: 'tasks', photo: 'photos' } as const;
+// Standalone and trip-linked visits share one client collection. The stored owner
+// is always derived from the session or a verified trip, never from the payload.
+async function placeAction(input: z.infer<typeof envelope>, userId: string, id: string) {
+    const trip = input.trip_id ? await ownTrip(input.trip_id, userId) : null;
+    const [table, owner, other] = input.trip_id
+        ? ['places','trip_id','standalone_places']
+        : ['standalone_places','user_id','places'];
+    const ownerId = input.trip_id || userId;
+    const where = ' WHERE id=? AND ' + owner + '=?';
+    if (input.action === 'delete') {
+        if (!input.id) throw new ApiError(400, '缺少紀錄 ID。');
+        const result = await db().prepare('DELETE FROM ' + table + where).bind(id, ownerId).run();
+        if (!result.meta.changes) throw new ApiError(404, '找不到這筆紀錄。');
+        return Response.json({ok:true});
+    }
+    if (input.id && !await db().prepare('SELECT id FROM ' + table + where).bind(id, ownerId).first())
+        throw new ApiError(404, '找不到這筆紀錄。');
+    const data = placeInput.parse(input.data);
+    if (trip && (data.date < String(trip.start_date) || data.date > String(trip.end_date)))
+        throw new ApiError(400, '日期必須在旅行日期範圍內。');
+    const columns = Object.keys(data), values = Object.values(data);
+    if (input.id) {
+        const guard = importGuard(columns, input.if_unchanged);
+        const result = await db().prepare('UPDATE ' + table + ' SET ' + columns.map(k => k + '=?').join(',') + where + guard.sql)
+            .bind(...values, id, ownerId, ...guard.values).run();
+        if (!result.meta.changes) throw new ApiError(409, conflict);
+    } else {
+        // Check the other table in the same write so parallel imports cannot
+        // create two different visits with a single public ID.
+        const insert = 'INSERT INTO ' + table + '(id,' + owner + ',' + columns.join(',') + ') SELECT '
+            + Array(columns.length + 2).fill('?').join(',') + ' WHERE NOT EXISTS (SELECT 1 FROM ' + other + ' WHERE id=?)'
+            + ' ON CONFLICT(id) DO NOTHING';
+        const result = await db().prepare(insert).bind(id, ownerId, ...values, id).run();
+        if (!result.meta.changes) {
+            const retry = importGuard(columns, data);
+            if (!input.import_id || !await db().prepare('SELECT id FROM ' + table + where + retry.sql)
+                .bind(id, ownerId, ...retry.values).first()) throw new ApiError(409, conflict);
+        }
+    }
+    return Response.json({ok:true, id});
+}
+const tables = { diary: 'diaries', itinerary: 'itinerary', task: 'tasks', photo: 'photos' } as const;
 export async function POST(req: Request) {
     let release: (() => Promise<void>) | undefined;
     try {
         checkOrigin(req);
-        const user = await identity();
+        const user = await identity(req);
         await throttle('actions:'+user.userId,180);
         if (!req.headers.has('content-length')) throw new ApiError(411,'缺少資料長度，請重新送出。');
         const size = Number(req.headers.get('content-length') || 0);
@@ -94,6 +135,7 @@ export async function POST(req: Request) {
                 await db().prepare('INSERT INTO trips(id,user_id,title,country,city,start_date,end_date,description,created_at) VALUES(?,?,?,?,?,?,?,?,?)').bind(id, user.userId, t.title, t.country, t.city, t.start_date, t.end_date, t.description, new Date().toISOString()).run();
             return Response.json({ ok: true, id });
         }
+        if (input.entity === 'place') return await placeAction(input, user.userId, id);
         if (!input.trip_id)
             throw new ApiError(400, '請先選擇旅行。');
         const trip = await ownTrip(input.trip_id, user.userId);
@@ -120,7 +162,7 @@ export async function POST(req: Request) {
             else await deletion.run();
             return Response.json({ ok: true });
         }
-        const schemas = { place: placeInput, diary: diaryInput, itinerary: itineraryInput, task: taskInput, photo: z.object({ stop_id:stopRef, date: day, city: z.string().trim().min(1).max(160), caption: z.string().max(1000), country:z.string().trim().max(160).optional(),region:z.string().trim().max(160).optional() }) };
+        const schemas = { diary: diaryInput, itinerary: itineraryInput, task: taskInput, photo: z.object({ stop_id:stopRef, date: day, city: z.string().trim().min(1).max(160), caption: z.string().max(1000), country:z.string().trim().max(160).optional(),region:z.string().trim().max(160).optional() }) };
         if (input.entity === 'photo' && !input.id)
             throw new ApiError(400, '請使用相片上傳功能。');
         const data = schemas[input.entity].parse(input.data) as Record<string, string | number | null>;

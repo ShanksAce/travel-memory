@@ -64,6 +64,13 @@
       "when": 1798127419135,
       "tag": "0008_stop_memories",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798389728934,
+      "tag": "0009_standalone_places",
+      "breakpoints": true
     }
   ]
 }

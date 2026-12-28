@@ -8,6 +8,19 @@ import { readExecutionProfile } from "./scripts/execution-profile.mjs";
 const isCodexSeatbeltSandbox = process.env.CODEX_SANDBOX === "seatbelt";
 const managedLinux = readExecutionProfile() === "managed-linux";
 
+// nodejs_compat exposes process.versions.node in workerd, but exifr's dynamic
+// require(name) cannot load fs/zlib there. Use its browser path for in-memory
+// uploads only. Keep the full parser (including PNG eXIf) and other modules intact.
+const workerExif: Plugin = {
+  name: "exifr-worker",
+  enforce: "pre",
+  applyToEnvironment: (env) => env.name === "rsc" || env.name === "ssr",
+  transform(code, id) {
+    if (!/[\\/]exifr[\\/]dist[\\/]full\.esm\.m?js$/.test(id)) return;
+    return transformWithOxc(code, id, { define: { "process.versions.node": "undefined" } });
+  },
+};
+
 // MapLibre's published JS bundles the renderer and an inline worker. Use the
 // modules in the pinned package for client builds, with the separate CSP worker.
 const maplibreModules: Plugin = {
@@ -56,6 +69,9 @@ export default defineConfig(async () => {
       ...(isCodexSeatbeltSandbox ? { watch: { useFsEvents: false, usePolling: true } } : {}),
     },
     environments: {
+      // The Worker transform must see the original module in dev, too.
+      rsc: { optimizeDeps: { exclude: ["exifr"] } },
+      ssr: { optimizeDeps: { exclude: ["exifr"] } },
       client: {
         build: {
           rolldownOptions: {
@@ -75,6 +91,7 @@ export default defineConfig(async () => {
       },
     },
     plugins: [
+      workerExif,
       maplibreModules,
       vinext(),
       cloudflare({

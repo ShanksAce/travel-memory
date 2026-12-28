@@ -5,7 +5,7 @@ export async function GET(req: Request, { params }: {
         id: string;
     }>;
 }) { try {
-    const user = await identity();
+    const user = await identity(req);
     const { id } = await params;
     const photo = await db().prepare('SELECT p.* FROM photos p JOIN trips t ON p.trip_id=t.id WHERE p.id=? AND t.user_id=?').bind(id, user.userId).first<{
         object_key: string;

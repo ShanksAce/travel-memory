@@ -6,7 +6,8 @@ const child=z.object({id,trip_id:id});
 export const maxPhotoBytes=12*1024*1024;
 const records=z.object({
     trips:tripInput.and(z.object({id,created_at:z.string().max(50)})).array().max(1000),
-    places:child.merge(placeInput).array().max(10000),
+    // Only an explicit empty trip_id on a footprint means standalone.
+    places:child.extend({trip_id:id.or(z.literal(''))}).merge(placeInput).array().max(10000),
     diaries:child.merge(diaryInput).array().max(10000),
     itinerary:child.merge(itineraryInput).array().max(10000),
     tasks:child.merge(taskInput).array().max(10000),
@@ -29,7 +30,8 @@ function validateLinks(data:z.infer<typeof records> & {photos:z.infer<typeof pho
     for (const key of ['trips','places','diaries','itinerary','tasks','photos'] as const) {
         const seen=new Set<string>();
         for(const row of data[key]) {
-            if(seen.has(row.id) || ('trip_id' in row && !tripIds.has(row.trip_id))) {
+            const detached = key==='places' && 'trip_id' in row && row.trip_id==='';
+            if(seen.has(row.id) || ('trip_id' in row && !detached && !tripIds.has(row.trip_id))) {
                 context.addIssue({code:'custom',path:[key],message:'備份含重複紀錄或找不到所屬旅行。'});
                 break;
             }
@@ -55,7 +57,15 @@ export const archiveSchema=z.object({
     photos:photoMetadata.extend({sha256:z.string().regex(/^[a-f0-9]{64}$/)}).array().max(1000),
 }).superRefine(validateLinks);
 export type Archive = z.infer<typeof archiveSchema>;
-// New restores share a prefix, but each trip gets a fresh ID even after deletion.
+// Standalone footprints are roots like trips. Their IDs also identify a surviving
+// copy of an archive when there were no trips or the restored trips were deleted.
+export function remapPlaces(places:Archive['places'],ids:Map<string,string>,prefix:string) {
+    return places.map(row=>({
+        ...row,
+        id:(row.trip_id ? '' : prefix)+crypto.randomUUID(),
+        trip_id:row.trip_id ? ids.get(row.trip_id)! : '',
+    }));
+}
 export const restorePrefix=(digest:string)=>'restore-'+digest.slice(0,48)+'-';
 export async function checksum(bytes:ArrayBuffer) {
     const digest=await crypto.subtle.digest('SHA-256',bytes);

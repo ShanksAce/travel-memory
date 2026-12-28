@@ -1,6 +1,28 @@
-# 行旅錄交接摘要 · v0.4.0
+# 行旅錄交接摘要 · v0.5.0
 
 這是交接時的快照。新對話請先核對 Git 和實際程式，再決定哪些工作仍待處理。若版本已前進，請保留新進度。
+
+## 2026-12-28 · v0.5.0 獨立足跡、同城旅行選擇與七洲範本
+
+- [本機預覽](http://127.0.0.1:5181/)請從「我的旅行」標題右側的「旅行足跡」進入，再新增或管理足跡。返回清單時保留搜尋與篩選。首頁地圖和城市標籤仍可開啟既有紀錄。新增預設不綁定旅行，可選擇一趟旅行記錄跨國、跨城市到訪。單趟旅行移除足跡分頁，時間軸保留該趟到訪紀錄。編輯已存足跡保留關聯與舊自訂名稱。
+- 本機 D1 已套用 `0009_standalone_places.sql`，只新增獨立足跡表及索引。舊 `places` 和旅行資料維持原樣。API、訪客和備份皆以空字串 `trip_id` 表示獨立足跡。刪除旅行只會連帶移除所屬紀錄，完整備份收錄獨立足跡，單趟備份不收錄。
+- 發布前已確認正式 D1 只待套用 0009。Cloudflare 部署流程先套用遷移，再更新 Worker。若需回退，請保留新表，v0.4.0 不支援還原含獨立足跡的備份。
+
+- 「我的旅行」預設按出發日由新到舊。選「依地區」先按國家或地區分組，再按主要城市分組。各組按最新出發日排列，同城內也由新到舊。搜尋與狀態篩選先於排序。
+- 首頁標籤、更多城市清單與 2D／3D 地圖共用同一套選擇規則。有多趟旅行時列出各趟名稱和起訖日。同趟在一座城市停留多次只列一次。已到訪的城市也會列出該地未來行程，不提前計入足跡。獨立足跡另有入口。
+- 首頁城市標籤依最近到訪排序，最多兩排。可從「＋另外 N 個城市」按國家分組搜尋。國家摘要也限制清單高度，保留每趟旅行的連結。
+- [本機範本](http://127.0.0.1:5181/demo/tokyo)涵蓋七大洲 21 組，每趟 2～11 天，共 108 天、303 站。可從「精選範本」切換洲別。原五組保留照片和日記，新 16 組預設兩週後出發。首爾展示仍為 2027 年 1 月 5～7 日。天數調整只影響新另存的旅行。
+- 每日行程的地點欄可直接搜尋範本景點。按「搜尋地點」或 Enter 才向 Photon 查詢。在支援的國家可切換「全球」，跨城市可輸入「京都 清水寺」。點選結果才會替換站名、地址與座標。
+- 城市壓力測試已納入專案。請依 [README](README.md) 加上 `--cities`，測試會等第 498 號旅行的地圖和本機請求完成才關閉瀏覽器。
+- 已修正 Worker 載入 exifr 時的 `fs` 和 `zlib` 提示。日後調整 exifr 或 Vite 時，請執行 `npm run test:local` 與 `npm run test:built` 核對日誌及照片資料。
+- [正式站](https://travel-memory.uniworld.workers.dev/)發布結果請對照同一提交的 [CI](https://github.com/ShanksAce/travel-memory/actions/workflows/ci.yml) 與 [Cloudflare 部署](https://github.com/ShanksAce/travel-memory/actions/workflows/deploy.yml)，確認遷移及 Deploy Worker 兩個步驟都成功。以下 iPhone Safari 與外部 Google 帳號實機紀錄適用於 v0.4.0。
+
+## 2026-12-27 · 第四階段已完成
+
+- v0.4.0 已上線。發布提交 [efd3f47](https://github.com/ShanksAce/travel-memory/commit/efd3f471c52255967f25d88f9f390db7fd873fd9)，CI #34、Cloudflare 部署 #24 均成功，D1 已至 0008。當時本機與遠端 main 一致。
+- 使用者確認正式站第 1 至 9 步通過，涵蓋受邀帳號、電腦與 iPhone Safari 雙向讀取、直橫向操作、登出隔離及首爾展示。正式站訪客另存五組範本後重整也通過。詳見[驗收紀錄](IMPLEMENTATION_STATUS.md)。
+- 下一步為第五階段。確認個人或小組匯報及署名，準備 2027 年 1 月 6 日的 PDF、逐頁講稿、答辯、操作演練與離線備案。使用[正式展示流程](docs/展示流程.md)，截圖前避開私人資料。第六階段再封存與交接。
+- 以下舊版紀錄保留原時間背景。原始期末計畫的未勾選項目不代表目前進度。若要調整計畫，先和使用者確認並說明需更新的文件。
 
 ## 接手入口
 
@@ -8,7 +30,7 @@
 - 程式位於 `travel-memory/`，遠端為 [ShanksAce/travel-memory](https://github.com/ShanksAce/travel-memory) 的 main。[正式網站](https://travel-memory.uniworld.workers.dev/) 使用 Cloudflare Workers。
 - 先執行 `git status -sb`、`git fetch origin`、`git rev-list --left-right --count HEAD...origin/main`、`git diff`，另查未追蹤檔案及暫存區。保留本機修改，不強制覆蓋。舊 TODO 與規格文件僅供參考，請用 CHANGELOG.md、程式和測試核對完成度。
 
-## 12/23 新工作副本
+## 12/23 新工作副本（歷史紀錄）
 
 - 以此工作副本的差異為準。上層長版交接是移轉快照。勿以舊目錄或 ZIP 覆蓋此處。v0.3.5 加入純文件略過部署規則。
 - 12/24 恢復 5181 及原有本機 Google OAuth 設定，已驗證 302 回呼網址。使用者確認 Google 首次註冊登入成功，本機 D1 查得一個已綁定帳號及一個未過期工作階段。正式站未驗證。預覽使用 Vite。保留 5173 的訪客資料。本機 Resend 已設定為測試寄件，獨立測試信已確認收件。隔離帳號使用模擬郵件完成密碼重設及重新登入，使用者已確認本機實際收信並完成密碼重設，重設紀錄已清除，現有一個有效工作階段。依使用者決定保留 Google Maps 導航，不開通 Routes 計費或正式寄件網域。本機資料庫無帳號時須先用 Google 註冊。
@@ -22,13 +44,13 @@
 - 最近完成訪客匯入衝突處理、含原圖的 .tmbackup 備份與還原、行程變更後交通待確認提示、多語足跡定位、東京三日 13 站範本，以及登入、註冊和重設密碼介面調整。Google 註冊限首位擁有者。
 - 手機日期與時間重疊已修正。正式站「上野站」編輯表單以 320 至 600 px 共九種寬度驗證，2026-12-24 使用者確認 v0.3.5 正式站 iPhone Safari 橫向複驗通過。上次 CI 的非阻擋 ESLint 檢查有 29 個錯誤、12 個警告，12/23 追蹤檔複測相同。
 
-## 待處理與順序
+## 本學期開發與複驗方式
 
-以 [2026-12-24 期末計畫](docs/local-handoff/Travel-Memory-Semester-Final-Plan.md) 為準。移轉包位於 `docs/local-handoff/Travel-Memory-Migration.zip`，僅供查閱，勿覆蓋新版。此目錄只在本機保存。v0.3.5 已包含部署 paths-ignore 和 CI 帳號測試。以下舊路線圖僅作歷史參考。
+以 [2026-12-24 期末計畫](docs/local-handoff/Travel-Memory-Semester-Final-Plan.md) 為準。移轉包位於 `docs/local-handoff/Travel-Memory-Migration.zip`，僅供查閱，勿覆蓋新版。此目錄只在本機保存。v0.3.5 已包含部署 paths-ignore 和 CI 帳號測試。文末的舊路線圖僅作歷史參考。
 
 1. 階段一已在本機實作受邀 Gmail 註冊。使用者已指定一個測試 Gmail，僅透過本機設定與 Worker Secret 邀請。伺服器私密設定 GOOGLE_SIGNUP_ALLOWLIST 以逗號分隔完整 Gmail，勿寫入 Git。移出名單不撤銷原帳號。未邀請者使用訪客模式。密碼登入保留，密碼首次建帳 API 僅限回環主機的開發及 CI。Resend 仍受測試寄件限制。
-2. 執行 npm run test:local 重建隔離狀態，勿在私人 D1 植入測試帳號。預覽使用 node scripts/local-preview.mjs。已唯讀核對 Google Cloud、R2 與用量，詳見 IMPLEMENTATION_STATUS.md。使用者已確認本機外部帳號註冊和重新登入後資料保存正常。正式站須另行註冊並使用測試資料。本機已加入容量、限流及暫存清理。只在上傳或準備還原時清理該帳號逾 7 天、符合備份暫存命名且無照片引用的物件。正式站實機操作由使用者執行。
-3. 階段二已完成每日排序、站點回憶與交通待確認串接，沿用手動交通註記與免費 Google Maps 導航。階段三已在本機完成五組範本，從「我的旅行 → 探索旅行範本」或 /demo/tokyo 開啟。第四階段已完成本機功能複驗，使用者已授權同步及部署 v0.4.0。2026-12-26 已依使用者確認改為從出發日計入主要城市，既有範本免重存，不回寫資料庫。執行 `npm run lint -- --max-warnings=0`，0 錯誤、0 警告，59 項單元測試通過。OpenFreeMap 公路編號缺少長度時的警告已修正。重跑時依序執行 npm run test:local 和 npm run test:built，二者共用 8791 連接埠，各自建立隔離資料。`npm run test:built` 亦檢查每個前端 JS 檔（含 Worker）不超過 500 kB。升級 Vinext 或 Vite 後，請用全新與既有快取檢查預載，並在建置版驗證「設定 → 資料管理 → 返回行旅錄」。更新 MapLibre 時需確認套件內的模組路徑並複驗建置版地圖，詳見 IMPLEMENTATION_STATUS.md。核對 v0.4.0 的 CI、Deploy Worker、D1 遷移 0006–0008 和正式站，再完成 iPhone Safari、跨裝置及帳號切換實測。
+2. 執行 npm run test:local 重建隔離狀態，勿在私人 D1 植入測試帳號。預覽使用 node scripts/local-preview.mjs。已唯讀核對 Google Cloud、R2 與用量，詳見 IMPLEMENTATION_STATUS.md。使用者已確認本機外部帳號註冊和重新登入後資料保存正常。正式站已另行註冊及使用專用測試資料，勿重複註冊。本機已加入容量、限流及暫存清理。只在上傳或準備還原時清理該帳號逾 7 天、符合備份暫存命名且無照片引用的物件。正式站實機操作由使用者執行。
+3. 階段二已完成每日排序、站點回憶與交通待確認串接，沿用手動交通註記與免費 Google Maps 導航。階段三已在本機完成五組範本，從「我的旅行 → 探索旅行範本」或 /demo/tokyo 開啟。第四階段已完成 v0.4.0 發布及實機驗收。2026-12-26 已依使用者確認改為從出發日計入主要城市，既有範本免重存，不回寫資料庫。執行 `npm run lint -- --max-warnings=0`，0 錯誤、0 警告，59 項單元測試通過。OpenFreeMap 公路編號缺少長度時的警告已修正。重跑時依序執行 npm run test:local 和 npm run test:built，二者共用 8791 連接埠，各自建立隔離資料。`npm run test:built` 亦檢查每個前端 JS 檔（含 Worker）不超過 500 kB。升級 Vinext 或 Vite 後，請用全新與既有快取檢查預載，並在建置版驗證「設定 → 資料管理 → 返回行旅錄」。更新 MapLibre 時需確認套件內的模組路徑並複驗建置版地圖，詳見 IMPLEMENTATION_STATUS.md。若後續修改帳號或儲存流程，需重驗跨裝置與帳號隔離。
 4. [首爾展示入口](https://travel-memory.uniworld.workers.dev/demo/tokyo?presentation=seoul)預填 2027 年 1 月 5 日至 7 日。一般入口依當天日期計算。已在隔離環境模擬 1 月 6 日並確認自動開啟第 2 天。未改動已另存的範本。
 
 ## 原始優先順序與版本規劃

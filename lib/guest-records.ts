@@ -24,11 +24,12 @@ function updateLegs(data:Data, tripId:string, id:string, change:Partial<Itinerar
 
 // Mutate the isolated IndexedDB snapshot. The caller commits it only after validation.
 export function applyGuestRecord(data:Data, files:Record<string,Blob>, input:RecordAction) {
+    const tripId = input.entity === 'place' ? input.trip_id ?? '' : input.trip_id;
     const records = data[tables[input.entity]];
     if (!records) throw Error('操作無效。');
     const index = records.findIndex(row => row.id === input.id);
     const existing = records[index];
-    if (input.id && (!existing || (input.entity !== 'trip' && 'trip_id' in existing && existing.trip_id !== input.trip_id)))
+    if (input.id && (!existing || (input.entity !== 'trip' && 'trip_id' in existing && existing.trip_id !== tripId)))
         throw Error('找不到紀錄。');
 
     if (input.action === 'delete') {
@@ -65,6 +66,13 @@ export function applyGuestRecord(data:Data, files:Record<string,Blob>, input:Rec
         return {ok:true, id};
     }
 
+    // Only an explicit standalone place may bypass the trip's date range.
+    if (input.entity === 'place' && tripId === '') {
+        const values = placeInput.parse(input.data);
+        if (existing) Object.assign(existing, values);
+        else data.places.push({id, trip_id:'', ...values});
+        return {ok:true, id};
+    }
     const trip = data.trips.find(t => t.id === input.trip_id);
     if (!trip) throw Error('請先建立旅行。');
     function checkStop(stopId?:string|null) {

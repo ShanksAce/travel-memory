@@ -4,6 +4,16 @@ export const sessions = sqliteTable('sessions', { tokenHash: text('token_hash').
 export const authAttempts = sqliteTable('auth_attempts', { attemptKey: text('attempt_key').primaryKey(), attempts: integer('attempts').notNull(), windowStartedAt: text('window_started_at').notNull(), lastAttemptAt: text('last_attempt_at').notNull() });
 export const trips = sqliteTable('trips', { id: text('id').primaryKey(), userId: text('user_id').notNull(), title: text('title').notNull(), country: text('country').notNull(), city: text('city').notNull(), startDate: text('start_date').notNull(), endDate: text('end_date').notNull(), description: text('description').notNull().default(''), createdAt: text('created_at').notNull() }, t => [index('idx_trips_user').on(t.userId)]);
 export const places = sqliteTable('places', { id: text('id').primaryKey(), tripId: text('trip_id').notNull().references(() => trips.id, { onDelete: 'cascade' }), name: text('name').notNull(), country: text('country').notNull(), city: text('city').notNull(), lat: real('lat').notNull(), lng: real('lng').notNull(), date: text('date').notNull() }, t => [index('idx_places_trip').on(t.tripId)]);
+export const standalonePlaces = sqliteTable('standalone_places', {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    country: text('country').notNull(),
+    city: text('city').notNull(),
+    lat: real('lat').notNull(),
+    lng: real('lng').notNull(),
+    date: text('date').notNull(),
+}, t => [index('idx_standalone_places_user').on(t.userId)]);
 export const diaries = sqliteTable('diaries', { stopId: text('stop_id').references(() => itinerary.id, { onDelete: 'set null' }), id: text('id').primaryKey(), tripId: text('trip_id').notNull().references(() => trips.id, { onDelete: 'cascade' }), date: text('date').notNull(), mood: text('mood').notNull(), title: text('title').notNull(), body: text('body').notNull() }, t => [index('idx_diaries_trip').on(t.tripId)]);
 export const itinerary = sqliteTable('itinerary', { id: text('id').primaryKey(), tripId: text('trip_id').notNull().references(() => trips.id, { onDelete: 'cascade' }), date: text('date').notNull(), time: text('time').notNull().default(''), category: text('category').notNull(), title: text('title').notNull(), note: text('note').notNull().default(''), cost: real('cost').notNull().default(0), lat: real('lat'), lng: real('lng'), transportMode: text('transport_mode').notNull().default(''), transportMinutes: integer('transport_minutes'), address: text('address').notNull().default(''), transportPlan: text('transport_plan').notNull().default(''), sortOrder: integer('sort_order') }, t => [index('idx_itinerary_trip').on(t.tripId)]);
 export const tasks = sqliteTable('tasks', { id: text('id').primaryKey(), tripId: text('trip_id').notNull().references(() => trips.id, { onDelete: 'cascade' }), title: text('title').notNull(), done: integer('done').notNull().default(0) }, t => [index('idx_tasks_trip').on(t.tripId)]);

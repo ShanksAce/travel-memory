@@ -77,3 +77,37 @@ test('Guest trip deletion removes only its own records and image blobs',()=>{
     assert.equal(data.tasks.length+data.places.length,0);
     assert.deepEqual(Object.keys(files),['photo-two']);
 });
+
+const visit = {country:'韓國', city:'首爾', name:'首爾', date:'2018-04-04', lat:37.56, lng:126.98};
+test('A guest can manage an independent visit without any trip, with normal field validation',()=>{
+    const data = structuredClone(emptyData);
+    const save = {action:'save',entity:'place',trip_id:''} as const;
+    const result = applyGuestRecord(data,{}, {...save,data:{...visit,trip_id:'injected'}});
+    assert.ok(result.id);
+    const id = result.id;
+    assert.equal(data.trips.length,0);
+    assert.deepEqual(data.places,[{id,trip_id:'',...visit}]);
+    assert.throws(()=>applyGuestRecord(data,{}, {...save,id,data:{...visit,lat:120}}));
+    assert.throws(()=>applyGuestRecord(data,{}, {...save,id,data:{...visit,date:'2025-02-29'}}));
+    assert.equal(data.places[0].lat,visit.lat);
+    applyGuestRecord(data,{}, {...save,id,data:{...visit,date:'2019-10-03'}});
+    assert.equal(data.places[0].date,'2019-10-03');
+    applyGuestRecord(data,{}, {action:'delete',entity:'place',id,trip_id:''});
+    assert.deepEqual(data,emptyData);
+});
+
+test('Guests cannot move visits across scopes and trip deletion keeps standalone history',()=>{
+    const {data,act}=fixture();
+    const save = {action:'save',entity:'place'} as const;
+    const free = act({...save,trip_id:'',data:visit});
+    const linked = act({...save,trip_id:'one',data:{...visit,date}});
+    assert.ok(free.id && linked.id);
+    assert.throws(()=>act({...save,trip_id:'one',id:free.id,data:{...visit,date}}),/找不到/);
+    assert.throws(()=>act({...save,trip_id:'',id:linked.id,data:visit}),/找不到/);
+    assert.throws(()=>act({action:'delete',entity:'place',trip_id:'',id:linked.id!}),/找不到/);
+    assert.throws(()=>act({...save,trip_id:'one',data:visit}),/日期/);
+    assert.throws(()=>act({...save,trip_id:'missing',data:visit}),/旅行/);
+    assert.throws(()=>act({action:'save',entity:'itinerary',trip_id:'',data:stop}),/旅行/);
+    act({action:'delete',entity:'trip',id:'one'});
+    assert.deepEqual(data.places,[{id:free.id,trip_id:'',...visit}]);
+});

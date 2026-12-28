@@ -19,6 +19,17 @@ function vector(lng: number, lat: number): Vector {
 }
 
 const grid: Vector[][] = [];
+// Keep the familiar view when it already shows a pin. Otherwise face the latest city.
+function galleryView(places: Place[]): View {
+    const [x,y,z] = vector(initial.lng,initial.lat);
+    if (!places.length || places.some(place=>{
+        const [a,b,c] = vector(place.lng,place.lat);
+        return a*x+b*y+c*z > .28;
+    })) return initial;
+    const latest = places.reduce((prior,p)=>p.date>prior.date ? p : prior);
+    return {lng:latest.lng,lat:latest.lat,zoom:1};
+}
+
 for (let lat = -60; lat <= 60; lat += 30)
     grid.push(Array.from({ length: 121 }, (_, i) => vector(i * 3 - 180, lat)));
 for (let lng = -180; lng < 180; lng += 30)
@@ -26,7 +37,7 @@ for (let lng = -180; lng < 180; lng += 30)
 
 export default function WorldGlobe({ places, onSelect, flightTarget, presentation = 'flight' }: {
     places: Place[];
-    onSelect: (tripId: string) => void;
+    onSelect: (place: Place) => void;
     flightTarget?: {lat:number;lng:number};
     presentation?: 'flight' | 'gallery';
 }) {
@@ -47,9 +58,10 @@ export default function WorldGlobe({ places, onSelect, flightTarget, presentatio
         repaint.current();
     }, []);
     useEffect(() => {
+        if (presentation==='gallery') view.current = galleryView(places);
         points.current = places.map(place => ({ place, vector: vector(place.lng, place.lat) }));
         repaint.current();
-    }, [places]);
+    }, [places,presentation]);
 
     useEffect(() => {
         const node = canvas.current;
@@ -277,7 +289,7 @@ export default function WorldGlobe({ places, onSelect, flightTarget, presentatio
                     const gap=Math.hypot(e.clientX-box.left-marker.x,e.clientY-box.top-marker.y);
                     if(gap<distance){nearest=marker.place;distance=gap;}
                 }
-                if(nearest)onSelect(nearest.trip_id);
+                if(nearest)onSelect(nearest);
             }}
             onLostPointerCapture={()=>{drag.current=null;setDragging(false);repaint.current();}}
         />
@@ -285,7 +297,7 @@ export default function WorldGlobe({ places, onSelect, flightTarget, presentatio
         <div className="globe-controls" aria-label={t("地球控制")}>
             <button type="button" aria-label={t("放大地球")} onClick={()=>move(0,0,.26)}><Plus size={17}/></button>
             <button type="button" aria-label={t("縮小地球")} onClick={()=>move(0,0,-.26)}><Minus size={17}/></button>
-            <button type="button" aria-label={t("重設地球視角")} onClick={()=>{view.current=initial;repaint.current();}}><RotateCcw size={16}/></button>
+            <button type="button" aria-label={t("重設地球視角")} onClick={()=>{view.current=galleryView(places);repaint.current();}}><RotateCcw size={16}/></button>
         </div>
         {failed && <p className="globe-warning">{t("地球影像暫時無法顯示，仍可從下方翻閱旅行紀錄。")}</p>}
     </div>;

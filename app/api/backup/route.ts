@@ -1,6 +1,6 @@
 import { mediaLease, checkSpace, throttle } from '../../../lib/write-limits';
 import { ApiError, bucket, checkOrigin, db, failure, identity } from '../../../lib/server';
-import { archiveSchema, backupSchema, checksum, decodeBackupPhoto, maxBackupBytes, maxPhotoBytes, photoMetadata, remapStops, restorePrefix, typeOfPhoto } from '../../../lib/backup';
+import { archiveSchema, backupSchema, checksum, decodeBackupPhoto, maxBackupBytes, maxPhotoBytes, photoMetadata, remapPlaces, remapStops, restorePrefix, typeOfPhoto } from '../../../lib/backup';
 
 // A retry reuses its verified bytes. A different user or image never shares the same object key.
 function photoKey(userId:string,digest:string,index:number,hash:string,type:string) {
@@ -22,7 +22,7 @@ export async function PUT(request:Request) {
     let release: (() => Promise<void>) | undefined;
     try {
         checkOrigin(request);
-        const user=await identity();
+        const user=await identity(request);
         await throttle('backup:'+user.userId,90);
         const query=new URL(request.url).searchParams;
         const digest=query.get('digest')||'',position=query.get('index')||'',hash=query.get('hash')||'';
@@ -49,7 +49,7 @@ export async function POST(request:Request) {
     let commitUncertain=false;
     try {
         checkOrigin(request);
-        const user=await identity();
+        const user=await identity(request);
         await throttle('backup:'+user.userId,90);
         if (Number(request.headers.get('content-length'))>maxBackupBytes) throw new ApiError(413,'單次還原上限 32 MB。');
         const reader=request.body?.getReader();
@@ -77,8 +77,10 @@ export async function POST(request:Request) {
         const seen=await previous();
         // Older JSON restores used unrelated UUIDs. Keep their original deduplication rule.
         // D1 limits pattern length for LIKE/GLOB. This is a literal prefix.
-        const live='SELECT id FROM trips WHERE user_id=? AND instr(id,?)=1 LIMIT 1';
-        const hasCopy=()=>db().prepare(live).bind(user.userId,prefix).first();
+        const live = 'SELECT id FROM trips WHERE user_id=? AND instr(id,?)=1 ' +
+            'UNION ALL SELECT id FROM standalone_places WHERE user_id=? AND instr(id,?)=1 LIMIT 1';
+        const copyArgs=[user.userId,prefix,user.userId,prefix];
+        const hasCopy=()=>db().prepare(live).bind(...copyArgs).first();
         if(seen && (!archive.success || await hasCopy()))
             return Response.json({ok:true,duplicate:true});
         if(data.format==='travel-memory-backup-v2') {
@@ -98,7 +100,7 @@ export async function POST(request:Request) {
         // Release an obsolete guard only in the same transaction as the new restore.
         // A concurrent retry that has already restored a trip keeps its guard.
         if(seen) statements.unshift(db().prepare('DELETE FROM backup_restores WHERE user_id=? AND digest=? AND NOT EXISTS ('+live+')')
-            .bind(user.userId,digest,user.userId,prefix));
+            .bind(user.userId,digest,...copyArgs));
         const ids=new Map<string,string>();
         function insert(table:string, record:Record<string,string|number|null|undefined>) {
             const cols=Object.keys(record);
@@ -111,7 +113,13 @@ export async function POST(request:Request) {
             insert('trips',{...trip,id:newId,user_id:user.userId});
         }
         const restoredData=remapStops(data);
-        for(const table of ['places','itinerary','diaries','tasks'] as const)
+        const places=remapPlaces(restoredData.places,ids,prefix);
+        for(const {trip_id,...place} of places) {
+            if(trip_id) insert('places',{...place,trip_id});
+            else insert('standalone_places',{...place,user_id:user.userId});
+        }
+        const summary={ok:true,trips:data.trips.length,standalonePlaces:places.filter(p=>!p.trip_id).length};
+        for(const table of ['itinerary','diaries','tasks'] as const)
             for(const row of restoredData[table]) insert(table,{...row,id:table==='itinerary'?row.id:crypto.randomUUID(),trip_id:ids.get(row.trip_id)!});
         for(const [i,photo] of restoredData.photos.entries()) {
             const id=crypto.randomUUID();
@@ -130,8 +138,11 @@ export async function POST(request:Request) {
         try {await db().batch(statements);}
         catch(error) {
             // Leave blobs intact if their records were committed but the reply was lost.
-            const exists=await db().prepare('SELECT id FROM trips WHERE id=?').bind(ids.values().next().value || '').first();
-            if(exists) return Response.json({ok:true,trips:data.trips.length});
+            const firstTrip=ids.values().next().value;
+            const root=firstTrip ? 'trips' : 'standalone_places';
+            const exists=await db().prepare('SELECT id FROM '+root+' WHERE id=? AND user_id=?')
+                .bind(firstTrip ?? places[0]?.id ?? '',user.userId).first();
+            if(exists) return Response.json(summary);
             const restored=await previous();
             commitUncertain=false;
             if(restored && (!seen || await hasCopy())) {
@@ -140,7 +151,7 @@ export async function POST(request:Request) {
             }
             throw error;
         }
-        return Response.json({ok:true,trips:data.trips.length});
+        return Response.json(summary);
     } catch(error) {
         if(uploaded.length && !commitUncertain) await bucket().delete(uploaded).catch(()=>{});
         return failure(error);

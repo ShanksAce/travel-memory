@@ -22,6 +22,7 @@ export type Trip = {
 };
 export type Place = {
     id: string;
+    // Empty for a standalone visit. Linked visits keep the original trip id.
     trip_id: string;
     name: string;
     country: string;

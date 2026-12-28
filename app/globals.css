@@ -873,40 +873,6 @@ button:disabled {
     font-size: 12px;
 }
 
-.places-list {
-    display: grid;
-    gap: 14px;
-    margin-top: 20px;
-}
-
-.place-row {
-    display: flex;
-    align-items: center;
-    gap: 20px;
-    padding: 20px;
-    border: 1px solid var(--border);
-    background: var(--card);
-    border-radius: var(--radius-card);
-    border-color: var(--control);
-}
-
-.place-row>svg {
-    color: var(--link);
-}
-
-.place-row>div:nth-child(2) {
-    flex: 1;
-}
-
-.place-row p {
-    font-size: 13px;
-}
-
-.place-row small {
-    font-size: 12px;
-    color: var(--muted-foreground);
-}
-
 .empty-state {
     display: flex;
     flex-direction: column;
@@ -1081,6 +1047,9 @@ dialog::backdrop {
 
 .toast {
     position: fixed;
+    width: max-content;
+    overflow-wrap: anywhere;
+    pointer-events: none;
     bottom: 24px;
     left: 50%;
     transform: translateX(-50%);
@@ -1808,28 +1777,53 @@ html[data-motion='reduce'] :is(button,a):active,html[data-motion='reduce'] .trip
 
 .stop-search {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 8px;
+    min-width: 0;
 }
 
-.stop-search > button {
-    justify-self: start;
+.stop-search-actions.field {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.stop-search-actions select {
+    flex: 1;
+    min-width: 0;
+    text-overflow: ellipsis;
 }
 
 .stop-search ul {
     list-style: none;
     padding: 0;
     margin: 0;
-    display: grid;
-    gap: 6px;
+    max-height: min(38dvh, 320px);
+    overflow: auto;
+    border: 1px solid var(--input);
+    border-radius: 16px;
 }
 
+.stop-search li + li { border-top: 1px solid var(--border); }
 .stop-search li button {
     width: 100%;
-    display: grid;
-    text-align: left;
-    justify-items: start;
-    white-space: normal;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    text-align: start;
+    background: transparent;
+    color: var(--foreground);
+    border: none;
+    padding: 11px 14px;
+    min-height: 48px;
+    cursor: pointer;
+    font-size: 14px;
+    overflow-wrap: anywhere;
 }
+.stop-search li svg { flex: none; color: var(--primary); }
+.stop-search li small { display: block; color: var(--muted-foreground); margin-top: 3px; }
+.stop-search li button:hover, .stop-search li button:focus-visible { background: var(--muted); }
+.stop-search li button:focus-visible { outline-offset: -3px; }
+.stop-search .helper { overflow-wrap: anywhere; }
 
 .route-leg-links {
     display: flex;
@@ -2219,6 +2213,29 @@ html[data-motion='reduce'] :is(button,a):active,html[data-motion='reduce'] .trip
 
 .country-footprints {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    overflow-wrap: anywhere;
+}
+
+.country-heading .field, .country-heading select, .country-trip button {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.country-footprints summary {
+    color: var(--link);
+    cursor: pointer;
+}
+
+.country-footprints details p, .country-trips {
+    max-height: min(24rem, 55dvh);
+    overflow-y: auto;
+}
+
+.country-trips {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 14px;
 }
 

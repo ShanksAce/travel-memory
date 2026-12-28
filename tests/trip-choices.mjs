@@ -1,0 +1,154 @@
+// Run only against the local test Worker. Each browser context owns a disposable guest journal.
+import assert from 'node:assert/strict';
+
+function trip(id,country,city,month) {
+    return {id,country,city,title:'旅行 '+id,start_date:month+'-01',end_date:month+'-03',
+        description:'',created_at:month+'-01T00:00:00Z'};
+}
+
+// Deliberately unordered. The old trip owns the actual pin, the newer one the latest visit.
+const tokyo=[trip('old','JP','Tokyo','2020-02'),trip('next','日本','東京','2099-03'),
+    trip('recent','日本','東京','2024-05')];
+const visits=['01','02'].map(day=>({
+    id:'visit-'+day,trip_id:'old',name:'東京',country:'日本',city:'東京都',
+    date:'2020-02-'+day,lat:35.68,lng:139.65
+}));
+
+async function seed(page,trips,places) {
+    await page.evaluate(async data=>{
+        const request=indexedDB.open('travel-memory-guest',1);
+        const db=await new Promise((resolve,reject)=>{
+            request.onsuccess=()=>resolve(request.result);
+            request.onerror=()=>reject(request.error);
+        });
+        const tx=db.transaction('state','readwrite');
+        tx.objectStore('state').put({data,files:{},revision:crypto.randomUUID()},'journal');
+        await new Promise((resolve,reject)=>{
+            tx.oncomplete=resolve;
+            tx.onabort=()=>reject(tx.error);
+        });
+        db.close();
+    },{trips,places,photos:[],diaries:[],tasks:[],itinerary:[]});
+    await page.reload();
+    await page.locator('.world-hero button[data-city]').first().waitFor();
+}
+
+export async function checkTripChoices(browser,base) {
+    assert.equal(base,'http://127.0.0.1:8791');
+    assert.ok(process.env.TRAVEL_TEST_STATE);
+    const page=await browser.newPage({viewport:{width:320,height:650},hasTouch:true,locale:'zh-TW'});
+    page.setDefaultTimeout(15000);
+    const errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    await page.route('https://tiles.openfreemap.org/styles/liberty',route=>route.fulfill({
+        json:{version:8,sources:{},layers:[{id:'ground',type:'background',paint:{'background-color':'#93bfea'}}]}
+    }));
+    const chooser=page.locator('dialog[open][aria-labelledby="city-trips-title"]');
+    const chips=page.locator('.world-hero .place-chips');
+    const city=chips.locator('button[data-city]:visible').filter({hasText:'東京'});
+    const choices=chooser.locator('button[data-trip-id]');
+    const button=name=>page.getByRole('button',{name,exact:true}).first();
+    const assertChoices=async mixed=>{
+        await chooser.waitFor();
+        assert.deepEqual(await choices.evaluateAll(items=>items.map(el=>el.dataset.tripId)),['next','recent','old']);
+        assert.equal(await chooser.locator('button[data-independent]').count(),mixed?1:0);
+        assert.ok(await chooser.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+        for(const t of tokyo) {
+            const label=await chooser.locator('[data-trip-id="'+t.id+'"]').innerText();
+            assert.ok(label.includes(t.title),label);
+            assert.ok(label.replace(/\D/g,'').includes(t.start_date.replaceAll('-','')),label);
+        }
+    };
+    const cancel=async()=>{
+        await page.keyboard.press('Escape');
+        await chooser.waitFor({state:'hidden'});
+        assert.equal(await page.locator('.detail-title').count(),0);
+    };
+    const noOverflow=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    try {
+        await page.goto(base+'/');
+        await page.locator('.world-stats dd').first().waitFor();
+        await seed(page,tokyo,visits);
+        assert.equal(await chips.locator('button[data-city]').count(),1);
+        assert.equal(await page.locator('.world-stats dd').nth(1).innerText(),'1');
+        await city.click();
+        await assertChoices(false);
+        await cancel();
+
+        // Orthographic Tokyo position in the default gallery orientation.
+        const globe=page.locator('.world-visual-3d canvas');
+        const atTokyo=await globe.evaluate(async canvas=>{
+            await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
+            const w=canvas.clientWidth,h=canvas.clientHeight,r=Math.min(w,h)*.46;
+            const rad=Math.PI/180,lat=35.68*rad,dx=(139.65-115)*rad,v=23*rad;
+            return {x:w/2+r*Math.cos(lat)*Math.sin(dx),
+                y:h/2-r*(Math.sin(lat)*Math.cos(v)-Math.cos(lat)*Math.cos(dx)*Math.sin(v))};
+        });
+        await globe.click({position:atTokyo});
+        await assertChoices(false);
+        await cancel();
+        await button('2D').click();
+        await page.locator('.world-visual .maplibregl-canvas').waitFor();
+        await page.locator('.world-visual path.leaflet-interactive').click();
+        await assertChoices(false);
+        await chooser.locator('[data-trip-id="old"]').click();
+        await page.locator('.route-map-panel .maplibregl-canvas').waitFor();
+        assert.equal(await page.locator('.detail-title h1').innerText(),'旅行 old');
+        await page.waitForLoadState('networkidle');
+        console.log('PASS Tokyo chip, globe and map choose the older trip without duplicate visits or future counts');
+
+        const trips=[trip('osaka','日本','大阪','2021-04'),...tokyo,
+            trip('seoul','韓國','首爾','2022-06'),trip('paris','法國','巴黎','2023-01')];
+        const extra=Array.from({length:12},(_,i)=>({id:'extra-'+i,trip_id:'',country:'臺灣',
+            city:'小城'+i,name:'小城'+i,date:'2019-04-02',lat:0,lng:0}));
+        await seed(page,trips,[...visits,...extra,{...visits[0],id:'solo',trip_id:'',date:'2020-03-01'}]);
+        await chips.locator('button[aria-haspopup]:not([data-city])').click();
+        const all=page.locator('dialog[open][aria-labelledby="cities-title"]');
+        await all.locator('input').fill('Tokyo');
+        await all.locator('section button').click();
+        await assertChoices(true);
+        await chooser.locator('[data-independent]').click();
+        await page.locator('#visits-title').waitFor();
+        assert.equal(await page.locator('select[aria-label="足跡篩選"]').inputValue(),'solo');
+        assert.equal(await page.locator('li h2').count(),1);
+        assert.ok((await page.locator('li h2').innerText()).includes('東京都'));
+        await button('返回我的世界').click();
+        await button('我的旅行').click();
+        const sort=page.locator('.toolbar select[aria-label="旅行排序"]');
+        const order=async expected=>assert.deepEqual(
+            await page.locator('.trip-card .trip-info h3').allTextContents(),expected.map(id=>'旅行 '+id));
+        assert.equal(await sort.inputValue(),'date');
+        await order(['next','recent','paris','seoul','osaka','old']);
+        await sort.selectOption('region');
+        await order(['next','recent','old','osaka','paris','seoul']);
+        await noOverflow();
+        await page.locator('.toolbar .segmented').getByRole('button',{name:'回憶收藏'}).click();
+        await order(['recent','old','osaka','paris','seoul']);
+        const search=page.locator('.toolbar .search-box input');
+        await search.fill('旅行 o');
+        await order(['osaka','old']);
+        await search.fill('');
+        await page.setViewportSize({width:1262,height:810});
+        await noOverflow();
+        await sort.selectOption('date');
+        await order(['recent','paris','seoul','osaka','old']);
+        await page.setViewportSize({width:320,height:568});
+        const many=Array.from({length:60},(_,i)=>({
+            ...trip('extra'+i,'日本','東京',String(1960+i)+'-06'),
+            title:i===59?'Trip'.repeat(40):'東京 '+i
+        }));
+        await seed(page,many,[]);
+        await city.click();
+        await chooser.waitFor();
+        assert.equal(await choices.count(),60);
+        assert.ok(await chooser.evaluate(el=>el.clientWidth>=el.scrollWidth-1 && el.clientHeight<=innerHeight));
+        await choices.last().scrollIntoViewIfNeeded();
+        assert.ok(await choices.last().evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
+        await cancel();
+        console.log('PASS independent records stay in the selected city and 60 trips fit in a scrollable picker');
+        assert.deepEqual(errors,[]);
+        console.log('PASS mixed city choices, alias grouping, date and region ordering, filters, search and narrow screens');
+    } finally {
+        await page.context().close();
+    }
+}

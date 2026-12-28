@@ -4,6 +4,7 @@ import PasswordField from '../password-field';
 import { useState, useEffect, type FormEvent } from 'react';
 import Avatar from '../avatar';
 import {downloadFullBackup, readBackupData, restoreFullBackup} from '../../lib/backup-client';
+import { accountRequest } from '../../lib/account-request';
 import type {Data} from '../../lib/model';
 import { useLanguage } from '../language-provider';
 import LanguageSelect from '../language-select';
@@ -13,9 +14,10 @@ function preference(key: 'theme' | 'motion', value: string) {
     document.cookie = 'travel_' + key + '=' + value + '; Path=/; Max-Age=31536000; SameSite=Lax';
 }
 
-export default function Settings({ name, email, guest = false, initialTheme, initialMotion }: {
+export default function Settings({ name, email, userId, guest = false, initialTheme, initialMotion }: {
     name: string;
     email: string;
+    userId?: string;
     guest?: boolean;
     initialTheme: typeof themes[number]['id'];
     initialMotion: boolean;
@@ -25,7 +27,7 @@ export default function Settings({ name, email, guest = false, initialTheme, ini
     const [section, setSection] = useState('appearance'), [theme, setTheme] = useState(initialTheme), [motion, setMotion] = useState(initialMotion), [displayName, setDisplayName] = useState(name);
     async function exportRecords() {
         setBusy(true); setError('');
-        try { const data=await readBackupData(guest); const url = URL.createObjectURL(new Blob([JSON.stringify({exported_at:new Date().toISOString(),note:t("包含文字紀錄與照片索引，照片原始檔需另外下載。"),...data as object},null,2)],{type:'application/json'})); const a=document.createElement('a'); a.href=url; a.download='travel-memory-'+new Date().toISOString().slice(0,10)+'.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000); setMessage(t("已匯出文字紀錄與照片索引。")); }
+        try { const data=await readBackupData(guest,userId); const url = URL.createObjectURL(new Blob([JSON.stringify({exported_at:new Date().toISOString(),note:t("包含文字紀錄與照片索引，照片原始檔需另外下載。"),...data as object},null,2)],{type:'application/json'})); const a=document.createElement('a'); a.href=url; a.download='travel-memory-'+new Date().toISOString().slice(0,10)+'.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000); setMessage(t("已匯出文字紀錄與照片索引。")); }
         catch(e) { setError((e as Error).message); } finally {setBusy(false);}
     }
     const [backupTrip,setBackupTrip]=useState('');
@@ -37,16 +39,16 @@ export default function Settings({ name, email, guest = false, initialTheme, ini
     useEffect(()=>{
         if(section!=='data')return;
         let active=true;
-        void readBackupData(guest).then(data=>{if(active)setBackupData(data);})
+        void readBackupData(guest,userId).then(data=>{if(active)setBackupData(data);})
             .catch(e=>{if(active)setError((e as Error).message);});
         return ()=>{active=false;};
-    },[guest,section]);
+    },[guest,userId,section]);
     const photos=backupData?.photos.filter(photo=>!backupTrip || photo.trip_id===backupTrip)??[];
     const size=(photos.reduce((total,photo)=>total+photo.size,0)/1048576).toFixed(1);
     async function fullBackup() {
         setBusy(true); setError(''); setMessage('');
         try {
-            await downloadFullBackup({guest,tripId:backupTrip,progress:photoProgress});
+            await downloadFullBackup({guest,userId,tripId:backupTrip,progress:photoProgress});
             setMessage(t("已下載完整旅行備份。"));
         } catch(error) {setError((error as Error).message);}
         finally {setBusy(false);setProgress('');}
@@ -57,16 +59,20 @@ export default function Settings({ name, email, guest = false, initialTheme, ini
         if(!(file instanceof File)||!file.size || busy)return;
         setBusy(true);setMessage('');setError('');setProgress(t('正在檢查備份…'));
         try {
-            const result=await restoreFullBackup(file,guest,photoProgress);
-            setMessage(result.duplicate?t("這份備份已還原過。"):t("已新增 {count} 趟旅行。",{count:result.trips??0}));
+            const result=await restoreFullBackup(file,guest,photoProgress,userId);
+            const added = [
+                result.trips && t("已新增 {count} 趟旅行。",{count:result.trips}),
+                result.standalonePlaces && t("已新增 {count} 筆獨立足跡。",{count:result.standalonePlaces}),
+            ].filter(Boolean).join(' ');
+            setMessage(result.duplicate ? t("這份備份已還原過。") : added || t("已新增 {count} 趟旅行。",{count:0}));
             form.reset();
-            setBackupData(await readBackupData(guest));
+            setBackupData(await readBackupData(guest,userId));
         } catch(error){setError((error as Error).message);}
         finally{setBusy(false);setProgress('');}
     }
     async function send(url: string, init: RequestInit, success: string) {
         setBusy(true); setError(''); setMessage('');
-        try { const response = await fetch(url, init); const result = await response.json() as { error?: string }; if (!response.ok) throw Error(result.error || t("操作失敗")); setMessage(success); return true; }
+        try { const response = await fetch(url, accountRequest(userId, init)); const result = await response.json() as { error?: string }; if (!response.ok) throw Error(result.error || t("操作失敗")); setMessage(success); return true; }
         catch (e) { setError((e as Error).message); return false; }
         finally { setBusy(false); }
     }
@@ -92,10 +98,10 @@ export default function Settings({ name, email, guest = false, initialTheme, ini
         <form hidden={section!=='security'} className="panel" onSubmit={e => void save(e, 'password')}><p>{t("登入帳號：")}{email}</p><h2>{t("修改密碼")}</h2><p className="helper">{t("更新後所有裝置都需要重新登入。")}</p><PasswordField className="field" label={t("目前密碼")} name="current" required maxLength={128} autoComplete="current-password"/><PasswordField className="field" label={t("新密碼（10–128 個字元）")} name="password" required minLength={10} maxLength={128} autoComplete="new-password"/><PasswordField className="field" label={t("再次輸入新密碼")} name="confirm" required minLength={10} maxLength={128} autoComplete="new-password"/><button className="button primary" disabled={busy}>{t("更新密碼")}</button></form>
         <section hidden={section!=='data'} className="panel">
             <h2>{t("下載完整旅行備份")}</h2>
-            <p className="helper">{t("備份檔包含旅行紀錄與原始照片，換裝置也能還原。")}</p>
+            <p className="helper">{t("備份包含旅行、足跡與原始照片。")}</p>
             <label className="field">{t("備份範圍")}
                 <select value={backupTrip} onChange={event=>setBackupTrip(event.target.value)} disabled={busy}>
-                    <option value="">{t("所有旅行")}</option>
+                    <option value="">{t("所有旅行與足跡")}</option>
                     {backupData?.trips.map(trip=><option key={trip.id} value={trip.id}>{trip.title}</option>)}
                 </select>
             </label>

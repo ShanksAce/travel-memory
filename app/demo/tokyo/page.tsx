@@ -8,6 +8,6 @@ export default async function TokyoDemo({ searchParams }: {
 }) {
     const { presentation } = await searchParams;
     const user = await getCurrentUser();
-    return <TravelApp user={user ? {name:user.fullName || '旅行者', email:user.email} : null}
+    return <TravelApp user={user ? {name:user.fullName || '旅行者', userId:user.userId, email:user.email} : null}
         initialPreview={presentation === 'seoul' ? 'seoul-presentation' : 'standard'}/>;
 }

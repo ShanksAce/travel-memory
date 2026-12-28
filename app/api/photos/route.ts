@@ -14,7 +14,7 @@ export async function POST(req: Request) {
     let release: (() => Promise<void>) | undefined;
     try {
         checkOrigin(req);
-        const user = await identity();
+        const user = await identity(req);
         await throttle('upload:'+user.userId,60);
         if (!req.headers.has('content-length')) throw new ApiError(411,'缺少資料長度，請重新送出。');
         if (Number(req.headers.get('content-length') || 0) > 13 * 1024 * 1024)

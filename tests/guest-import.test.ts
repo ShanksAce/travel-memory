@@ -46,6 +46,7 @@ async function setup(t: TestContext) {
     const migrations = new URL('../drizzle/', import.meta.url);
     for (const file of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort())
         sql.exec(readFileSync(new URL(file, migrations),'utf8'));
+    sql.exec("INSERT INTO users(id,email,display_name,password_hash,password_salt,password_iterations,created_at) VALUES('fixture','guest@example.invalid','Guest','test','test',1,'2026-01-01')");
     const hooks = modules.registerHooks({resolve(specifier, context, next) {
         if (specifier==='./server' || specifier.endsWith('/lib/server') || specifier === 'exifr') return {url:import.meta.url,shortCircuit:true};
         if (specifier.startsWith('../../../lib/') && !specifier.endsWith('.ts')) return next(specifier + '.ts', context);
@@ -200,4 +201,52 @@ test('Photo metadata is written on upload and retries do not upload a second fil
     await run();
     assert.equal(blobs.size,1);
     assert.deepEqual((await account()).photos.map(p=>[p.caption,p.city,p.region]),[['Revised','橫濱','神奈川']]);
+});
+
+const standalone = {id:'visit',trip_id:'',country:'韓國',city:'首爾',name:'首爾',date:'2019-08-02',lat:37.56,lng:126.98};
+test('A guest with only independent visits can retry a lost response without creating a trip', opts, async t=>{
+    const {run,journal,step,account,cache} = await setup(t);
+    journal.data = structuredClone(emptyData);
+    journal.data.places.push({...standalone}, {...standalone,id:'again',date:'2020-08-01'});
+    step.after = name => { if(name==='place') throw Error('lost response'); };
+    await assert.rejects(run(),/無法確認/);
+    assert.equal(journal.data.places.length,2);
+    const [first] = (await account()).places;
+    assert.equal(first.trip_id,'');
+    journal.data.places[0].date='2017-08-11';
+    step.after = ()=>{};
+    assert.equal(await run(),2);
+    const saved = await account();
+    assert.equal(saved.trips.length,0);
+    assert.equal(saved.places.length,2);
+    assert.equal(saved.places.find(p=>p.id===first.id)?.date,'2017-08-11');
+    assert.ok(saved.places.every(p=>p.trip_id==='' && !('user_id' in p)));
+    assert.equal(await run(),0);
+    assert.equal(cache.size,0);
+    assert.deepEqual(journal.data,emptyData);
+});
+
+test('An interrupted mixed import only copies the independent visit with conflicting account edits', opts, async t=>{
+    const {run,journal,step,account}=await setup(t);
+    journal.data.places.push({...standalone}, {...standalone,id:'other',date:'2020-06-03'},
+        {...standalone,id:'linked',trip_id:tokyoTrip.id,date:tokyoTrip.start_date});
+    step.before = name => { if(name==='verify') throw Error('no verification'); };
+    await assert.rejects(run());
+    assert.equal(journal.data.places.length,3);
+    journal.data.places[0].city='釜山';
+    step.before = name => {
+        if(name==='place') sql.exec("UPDATE standalone_places SET city='Other' WHERE date='2019-08-02'");
+    };
+    await assert.rejects(run(),/帳號資料已變更/);
+    step.before = ()=>{};
+    await assert.rejects(run(()=>false),/匯入已暫停/);
+    const prompts:string[]=[];
+    assert.equal(await run(title=>{prompts.push(title);return true;}),3);
+    assert.deepEqual(prompts,['韓國 · 釜山 · 2019-08-02']);
+    const saved=await account();
+    assert.equal(saved.trips.length,1);
+    assert.equal(saved.places.length,4);
+    assert.equal(saved.places.filter(p=>p.trip_id===saved.trips[0].id).length,1);
+    assert.deepEqual(saved.places.filter(p=>!p.trip_id).map(p=>p.city).sort(),['Other','釜山','首爾'].sort());
+    assert.deepEqual(journal.data,emptyData);
 });

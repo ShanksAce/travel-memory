@@ -131,13 +131,70 @@
 }
 
 .page-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
     padding-block: clamp(40px, 6vw, 76px) 28px;
+}
+
+.trip-footprints-link {
+    color: var(--primary);
+    border-color: color-mix(in srgb, var(--primary) 50%, transparent);
+    font-weight: 600;
+}
+
+.trip-footprints-link:hover {
+    background: color-mix(in srgb, var(--primary) 8%, transparent);
 }
 
 .page-heading h1,
 .detail-title h1,
 .settings-page h1 {
     font-size: clamp(34px, 5vw, 56px);
+}
+
+.trip-list-tools {
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+    min-width: 0;
+}
+.trip-sort { position: relative; flex: none; }
+.trip-sort svg {
+    position: absolute;
+    inset-inline-start: 13px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--muted-foreground);
+    pointer-events: none;
+}
+.trip-list-tools .trip-sort select {
+    height: 100%;
+    min-height: 40px;
+    padding-inline: 35px 12px;
+    cursor: pointer;
+}
+.trip-list-tools .search-box { min-width: 0; width: 224px; }
+.trip-list-tools .search-box input { min-width: 0; }
+.trip-list-tools .search-box svg { flex: none; }
+@media (max-width: 850px) {
+    .trip-list-tools { flex: 1 1 100%; }
+    .trip-list-tools .search-box { flex: 1; max-width: none; }
+    .trip-list-tools .trip-sort select { min-height: 44px; }
+}
+@media (max-width: 420px) {
+    .trip-list-tools { gap: 8px; }
+    .trip-list-toolbar .segmented:lang(en), .trip-list-toolbar .segmented:lang(ko), .trip-list-toolbar .segmented:lang(ja) {
+        display: grid;
+        grid-template-columns: repeat(2,minmax(0,1fr));
+        width: 100%;
+        border-radius: 20px;
+    }
+    .trip-list-tools .search-box { padding-inline: 10px; gap: 6px; }
+    .trip-sort svg { inset-inline-start: 10px; }
+    .trip-list-tools .trip-sort select { padding-inline: 30px 7px; }
 }
 
 .world-hero {
@@ -477,9 +534,8 @@
         font-size: 18px;
     }
 
-    .world-map-switch {
-        margin-top: 20px;
-    }
+    .world-map-switch { margin-top: 20px; }
+    .trip-footprints-link { font-size: 13px; padding-inline: 12px; gap: 6px; }
 
     .world-globe-gallery {
         display: grid;

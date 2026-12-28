@@ -5,6 +5,8 @@ import {resolve} from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';
 
 const test = process.argv.includes('--test-local');
+const cities = process.argv.includes('--cities');
+if (cities && !test) throw Error('Use --cities with test:local or test:built');
 const port = test ? 8791 : 5181;
 const base = 'http://127.0.0.1:' + port;
 const temp = resolve('work', test ? 'verification-' + Date.now() : 'preview');
@@ -25,14 +27,29 @@ env.TRAVEL_TEST_STATE = state;
 env.NO_COLOR = '1';
 const server = spawn(process.execPath, built ? ['scripts/test-built.mjs'] : [
     'node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'
-], {env,stdio:['ignore','pipe','inherit']});
+], {env,stdio:['ignore','pipe', test ? 'pipe' : 'inherit']});
+// Keep Worker diagnostics visible and catch exifr falling back to Node-only readers.
+let exifLoadFailed = false;
+let disconnected = false;
+if (test) {
+    for (const stream of [server.stdout, server.stderr]) {
+        let tail = '';
+        stream.on('data', chunk => {
+            const text = tail + chunk;
+            if (/Couldn't load (?:fs|zlib)\b/.test(text)) exifLoadFailed = true;
+            if (cities && /WSASend\(\):\s*#10053\b/.test(text)) disconnected = true;
+            tail = text.slice(-64);
+        });
+    }
+    server.stderr.pipe(process.stderr, {end:false});
+}
 let ready = false;
 server.stdout.on('data',chunk=>{
     const line = String(chunk);
     if (line.includes(base+'/')) ready=true;
     if (test || /ERROR|Starting local server/.test(line)) console.log(line);
 });
-const closed = once(server,'exit');
+const closed = once(server,'close');
 try {
     const deadline = Date.now()+45000;
     let healthy=false;
@@ -69,6 +86,9 @@ try {
             await run([wrangler,'d1','execute','DB','--local','--config','wrangler.jsonc','--persist-to',state,'--command',sql]);
             await run([resolve('tests','isolation.mjs')],temp);
         }
+        if (cities) await run([resolve('tests','city-stress.mjs')],temp);
+        if (exifLoadFailed) failed.push('EXIF Worker module loading');
+        else console.log('PASS Worker started and handled uploads without exifr fs/zlib warnings');
         if(failed.length) throw Error('Failed suites: '+failed.join(', '));
     } else {
         console.log('Keep this window open. Press Ctrl+C to stop.');
@@ -82,4 +102,12 @@ try {
     }
 } finally {
     if(server.exitCode===null) server.kill();
+    if (cities) {
+        // The Worker can report a socket error after Chrome has already exited.
+        await closed;
+        if (disconnected) {
+            console.error('FAIL city stress: Worker connection aborted (#10053)');
+            process.exitCode = 1;
+        }
+    }
 }

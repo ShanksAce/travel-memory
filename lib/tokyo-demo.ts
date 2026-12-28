@@ -3,13 +3,18 @@ import { day, daysBetween, type Itinerary, type Trip } from './model.ts';
 
 const id = 'demo-tokyo-route-2026';
 export const tokyoTrip: Trip = {
-    id, title: '東京三日｜淺草、上野與澀谷', country: '日本', city: '東京',
-    start_date: '2026-11-17', end_date: '2026-11-19', created_at: '2026-11-08T00:00:00Z',
+    id, title: '東京五日｜淺草、上野與澀谷', country: '日本', city: '東京',
+    start_date: '2026-11-17', end_date: '2026-11-21', created_at: '2026-11-08T00:00:00Z',
     description: '示範行程。交通與停留時間是排程估算，實際班次請以地圖查詢為準。',
 };
 
 type Stop = [time:string, title:string, category:string, lat:number, lng:number, address:string, mode:string, minutes:number|null, note:string];
 const days: Stop[][] = [
+    [
+        ["13:00", "東京車站", "交通", 35.6812, 139.7671, "東京 東京車站", "", null, "抵達後先寄放行李，從丸之內側出站。"],
+        ["14:20", "KITTE 屋頂花園", "景點", 35.6798, 139.7649, "東京 KITTE 屋頂花園", "步行", 8, "從露台看車站紅磚立面。"],
+        ["16:30", "丸之內仲通", "景點", 35.679, 139.7629, "東京 丸之內仲通", "步行", 8, "沿街散步，傍晚辦理入住。"],
+    ],
     [
         ['09:00','上野站','交通',35.7138,139.7773,'東京都台東區上野','',null,'從上野出發。'],
         ['09:20','淺草寺','景點',35.7148,139.7967,'台東區淺草 2-3-1','大眾運輸',20,'東京 Metro 銀座線：上野 → 淺草，再步行到雷門。預留約 60 分鐘參觀。'],
@@ -29,7 +34,12 @@ const days: Stop[][] = [
         ['12:15','表參道 Hills','景點',35.6671,139.7088,'澀谷區神宮前 4-12-10','步行',15,'午餐與建築巡禮。'],
         ['14:10','澀谷十字路口','景點',35.6595,139.7006,'澀谷站八公口','大眾運輸',15,'東京 Metro 銀座線：表參道 → 澀谷，再走到八公口。'],
     ],
+    [
+        ["09:30", "築地場外市場", "景點", 35.6655, 139.7707, "東京 築地場外市場", "", null, "早餐後取行李，視航班調整出發時間。"],
+        ["12:00", "羽田機場", "交通", 35.5494, 139.7798, "東京 羽田機場", "大眾運輸", 60, "確認回程航廈並辦理報到。"],
+    ],
 ];
+export const tokyoDayCount = days.length;
 export const tokyoStops: Itinerary[] = days.flatMap((stops,d) => stops.map(
     ([time,title,category,lat,lng,address,transport_mode,transport_minutes,note],i) => ({
         id:id+'-'+d+'-'+i, trip_id:id, date:'2026-11-'+(17+d), time,title,category,lat,lng,address,
@@ -42,7 +52,7 @@ export function offsetDay(start: string, days: number) {
 }
 
 const templateInput = z.object({
-    start:day.refine(value => value <= '9999-12-29'),
+    start:day.refine(value => value <= offsetDay('9999-12-31',1-tokyoDayCount)),
     copyId:z.string().uuid(),
 });
 
@@ -51,7 +61,7 @@ export function tokyoCopy(payload:unknown, owner:string) {
     const {start,copyId} = templateInput.parse(payload);
     const id = 'tokyo-' + owner + '-' + copyId;
     const trip:Trip = {
-        ...tokyoTrip, id, start_date:start, end_date:offsetDay(start,2), created_at:new Date().toISOString(),
+        ...tokyoTrip, id, start_date:start, end_date:offsetDay(start,tokyoDayCount-1), created_at:new Date().toISOString(),
     };
     const stops = tokyoStops.map((stop,index)=>({
         ...stop, id:id + '-' + index, trip_id:id,

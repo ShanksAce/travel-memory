@@ -79,6 +79,47 @@ test('old guest and account JSON restore with original bytes and metadata',async
     }
 });
 
+const solo={id:'solo',trip_id:'',country:'日本',city:'京都',name:'京都',lat:35.0116,lng:135.7681,date:'2026-01-12'};
+const linked={...solo,id:'linked',trip_id:tokyoTrip.id,date:tokyoTrip.start_date};
+const noPhotos=async()=>{throw Error('unexpected photo');};
+
+test('standalone footprints can be the only guest backup data and retry safely',async()=>{
+    const source={...emptyData,places:[solo,{...solo,id:'second',date:'2026-02-01'}]};
+    const backup=await readArchive(await buildArchive(source,noPhotos));
+    const guest={data:structuredClone(emptyData),files:{}};
+    assert.ok(addGuestBackup(guest,backup));
+    assert.equal(guest.data.trips.length,0);
+    assert.deepEqual(guest.data.places.map(p=>({...p,id:''})),source.places.map(p=>({...p,id:''})));
+    const ids=guest.data.places.map(p=>p.id);
+    assert.notEqual(ids[0],ids[1]);
+    assert.ok(!addGuestBackup(guest,backup));
+    guest.data.places.pop();
+    assert.ok(!addGuestBackup(guest,backup));
+    guest.data.places.length=0;
+    assert.ok(addGuestBackup(guest,backup));
+    assert.ok(guest.data.places.every(p=>!ids.includes(p.id)));
+});
+
+test('mixed guest backups relink only trip footprints and reject broken references',async()=>{
+    const source={...sample([]),places:[solo,linked]};
+    const archive=await readArchive(await buildArchive(source,noPhotos));
+    const guest={data:structuredClone(emptyData),files:{}};
+    assert.ok(addGuestBackup(guest,archive));
+    const restored=guest.data.trips[0].id;
+    assert.notEqual(restored,tokyoTrip.id);
+    assert.deepEqual(guest.data.places.map(p=>p.trip_id),['',restored]);
+    guest.data.trips.length=0;
+    guest.data.places.splice(1);
+    guest.data.itinerary.length=0;
+    assert.ok(!addGuestBackup(guest,archive));
+    await assert.rejects(buildArchive({...source,places:[{...linked,trip_id:'missing'}]},noPhotos));
+    await assert.rejects(buildArchive({...source,places:[solo,{...linked,id:solo.id}]},noPhotos));
+    await assert.rejects(buildArchive({...source,itinerary:[{...tokyoStops[0],trip_id:''}]},noPhotos));
+    const legacy={...sample([]),places:[linked],format:'travel-memory-guest-v1'};
+    const old=await readArchive(new Blob([JSON.stringify(legacy)]));
+    assert.deepEqual(old.index.places,[linked]);
+});
+
 // Bind the real route to a local test database and an in-memory object store.
 let sql:DatabaseSync;
 const objects=new Map<string,ArrayBuffer>();
@@ -93,7 +134,8 @@ export const bucket=()=>({
     list:({prefix}:{prefix:string})=>({objects:[...objects].filter(([key])=>key.startsWith(prefix))
         .map(([key,bytes])=>({key,uploaded:new Date(),size:bytes.byteLength}))}),
 });
-export const identity=()=>({userId:'test-owner'});
+let owner='test-owner';
+export const identity=()=>({userId:owner});
 export const checkOrigin=()=>{};
 export class ApiError extends Error {
     status:number;
@@ -118,7 +160,7 @@ test('account restore only commits once all files arrive and retries skip upload
     }});
     t.after(()=>hooks.deregister());
     const {POST,PUT}=await import('../app/api/backup/route.ts');
-    const {restoreFullBackup}=await import('../lib/backup-client.ts');
+    const {restoreFullBackup,selectTrip}=await import('../lib/backup-client.ts');
     const files=Array.from({length:5},(_,i)=>photoOfSize(5*1024*1024,65+i));
     const archive=new File([await buildArchive(sample(files),async p=>files[Number(p.id)])],'test.tmbackup');
     let fail=true;
@@ -173,4 +215,50 @@ test('account restore only commits once all files arrive and retries skip upload
     }
     assert.equal(sql.prepare('SELECT * FROM trips').all().length,1);
     assert.equal(objects.size,5);
+
+    await t.test('full account archives restore linked and standalone places, single-trip exports exclude other places',async()=>{
+        const data={...sample([]),places:[linked,solo]};
+        assert.deepEqual(selectTrip(data,tokyoTrip.id).places,[linked]);
+        assert.deepEqual(selectTrip(data).places,[linked,solo]);
+        const file=new File([await buildArchive(data,noPhotos)],'mixed.tmbackup');
+        const summary=await restoreFullBackup(file,false);
+        assert.equal(summary.trips,1);
+        assert.equal(summary.standalonePlaces,1);
+        const attached=sql.prepare('SELECT * FROM places').get()!;
+        assert.notEqual(attached.trip_id,tokyoTrip.id);
+        assert.equal(sql.prepare('SELECT user_id FROM trips WHERE id=?').get(attached.trip_id)!.user_id,owner);
+        const detached=sql.prepare('SELECT * FROM standalone_places').get()!;
+        assert.equal(detached.user_id,owner);
+        assert.notEqual(detached.id,solo.id);
+        assert.equal(detached.city,solo.city);
+        sql.prepare('DELETE FROM trips WHERE id=?').run(attached.trip_id);
+        assert.ok((await restoreFullBackup(file,false)).duplicate);
+        assert.equal(sql.prepare('SELECT id FROM standalone_places').all().length,1);
+    });
+
+    await t.test('footprint-only account restore assigns the authenticated owner, ignores injected IDs and scopes retries',async()=>{
+        sql.exec("INSERT INTO users(id,email,display_name,password_hash,password_salt,password_iterations,created_at) VALUES('second-owner','second@example.invalid','Test','','',1,'2026-01-01')");
+        const payload={...emptyData,format:'travel-memory-backup-v2',places:[{...solo,user_id:'test-owner'}]};
+        const restore=async()=>await POST(new Request('https://test.invalid/api/backup',{method:'POST',body:JSON.stringify(payload)}));
+        const file=new File([await buildArchive({...emptyData,places:[solo]},noPhotos)],'places.tmbackup');
+        const first=await restoreFullBackup(file,false);
+        assert.equal(first.trips,0);
+        assert.equal(first.standalonePlaces,1);
+        assert.ok((await restoreFullBackup(file,false)).duplicate);
+        owner='second-owner';
+        try {
+            const res=await restore();
+            assert.equal(res.status,200);
+            assert.deepEqual(await res.json(),{ok:true,trips:0,standalonePlaces:1});
+            const row=sql.prepare('SELECT id FROM standalone_places WHERE user_id=?').get(owner)!;
+            assert.notEqual(row.id,solo.id);
+            assert.ok((await restoreFullBackup(file,false)).duplicate);
+            sql.prepare('DELETE FROM standalone_places WHERE user_id=?').run(owner);
+            assert.equal((await restoreFullBackup(file,false)).standalonePlaces,1);
+            assert.notEqual(sql.prepare('SELECT id FROM standalone_places WHERE user_id=?').get(owner)!.id,row.id);
+            assert.equal(sql.prepare('SELECT id FROM trips WHERE user_id=?').all(owner).length,0);
+        } finally {owner='test-owner';}
+        assert.ok((await restoreFullBackup(file,false)).duplicate);
+        assert.equal(sql.prepare('SELECT id FROM standalone_places WHERE user_id=?').all(owner).length,2);
+    });
 });

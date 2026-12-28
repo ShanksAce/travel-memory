@@ -1,18 +1,25 @@
 'use client';
 
 import type { Data } from './model';
+import { accountRequest } from './account-request.ts';
 import { guestSnapshot, updateGuest } from './guest';
 import { addGuestBackup, buildArchive, readArchive, type BackupProgress } from './backup-archive.ts';
 import { maxBackupBytes } from './backup.ts';
 
-export async function readBackupData(guest:boolean) {
+async function checkDownload(response:Response, fallback:string) {
+    if(response.ok) return;
+    const result=await response.json().catch(()=>null) as {error?:string}|null;
+    throw Error(result?.error || fallback);
+}
+
+export async function readBackupData(guest:boolean,userId?:string) {
     if (guest) return (await guestSnapshot()).data;
-    const response=await fetch('/api/data');
-    if(!response.ok) throw Error('無法讀取旅行資料，請重新登入後再試。');
+    const response=await fetch('/api/data',accountRequest(userId));
+    await checkDownload(response,'無法讀取旅行資料，請重新登入後再試。');
     return await response.json() as Data;
 }
 
-function selectTrip(data:Data,tripId?:string):Data {
+export function selectTrip(data:Data,tripId?:string):Data {
     if(!tripId)return data;
     const trips=data.trips.filter(trip=>trip.id===tripId);
     if(!trips.length) throw Error('找不到這趟旅行。');
@@ -21,19 +28,19 @@ function selectTrip(data:Data,tripId?:string):Data {
         tasks:data.tasks.filter(belongs),itinerary:data.itinerary.filter(belongs),photos:data.photos.filter(belongs)};
 }
 
-export async function downloadFullBackup({guest,tripId,progress}:{
-    guest:boolean;tripId?:string;progress?:BackupProgress;
+export async function downloadFullBackup({guest,userId,tripId,progress}:{
+    guest:boolean;userId?:string;tripId?:string;progress?:BackupProgress;
 }) {
     const local=guest?await guestSnapshot():null;
-    const data=selectTrip(local?.data??await readBackupData(false),tripId);
+    const data=selectTrip(local?.data??await readBackupData(false,userId),tripId);
     const blob=await buildArchive(data,async photo=>{
         if(local) {
             const file=local.files[photo.id];
             if(!file) throw Error('照片檔案遺失，請先檢查訪客備份。');
             return file;
         }
-        const image=await fetch('/api/photos/'+encodeURIComponent(photo.id));
-        if(!image.ok) throw Error('有照片無法下載，請稍後重新備份。');
+        const image=await fetch('/api/photos/'+encodeURIComponent(photo.id),accountRequest(userId));
+        await checkDownload(image,'有照片無法下載，請稍後重新備份。');
         return image.blob();
     },progress);
     const url=URL.createObjectURL(blob);
@@ -44,15 +51,15 @@ export async function downloadFullBackup({guest,tripId,progress}:{
     setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
 
-type RestoreResult={duplicate?:boolean;trips?:number};
-async function send<T>(path:string,init:RequestInit) {
-    const response=await fetch('/api/backup'+path,init);
-    const result=await response.json() as T & {error?:string};
-    if(!response.ok) throw Error(result.error||'無法還原備份。');
-    return result;
-}
+type RestoreResult={duplicate?:boolean;trips?:number;standalonePlaces?:number};
 
-export async function restoreFullBackup(file:File,guest:boolean,progress?:BackupProgress):Promise<RestoreResult> {
+export async function restoreFullBackup(file:File,guest:boolean,progress?:BackupProgress,userId?:string):Promise<RestoreResult> {
+    async function send<T>(path:string,init:RequestInit) {
+        const response=await fetch('/api/backup'+path,accountRequest(userId,init));
+        const result=await response.json() as T & {error?:string};
+        if(!response.ok) throw Error(result.error||'無法還原備份。');
+        return result;
+    }
     // Keep the original server-side digest for previously restored v1 files.
     const legacy=await file.slice(0,4).text()!=='TM02';
     const post={method:'POST',headers:{'Content-Type':'application/json'}};
@@ -64,7 +71,7 @@ export async function restoreFullBackup(file:File,guest:boolean,progress?:Backup
             duplicate=!addGuestBackup(state,backup);
             return state;
         });
-        return {duplicate,trips:backup.index.trips.length};
+        return {duplicate,trips:backup.index.trips.length,standalonePlaces:backup.index.places.filter(p=>!p.trip_id).length};
     }
     const body=JSON.stringify(backup.index);
     const plan=await send<{digest:string;missing:number[];duplicate?:boolean}>('?phase=prepare',{...post,body});

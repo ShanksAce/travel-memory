@@ -1,8 +1,11 @@
 import { cities } from './cities.ts';
-import type { Place } from './model.ts';
+import type { Place, Trip } from './model.ts';
 
 // Aliases are used only for matching. A traveler's spelling is kept on the record.
 const aliases: Record<string, string> = {
+    三亞:'Sanya|三亚|三亜|싼야', 廣州:'Guangzhou|广州|廣州市|广州市|広州|광저우',
+    雷克雅維克:'Reykjavík|Reykjavik|雷克雅未克|レイキャビク|레이캬비크',
+    南極半島:'Antarctic Peninsula|南极半岛|南極半島|남극반도',
     台北:'Taipei|タイペイ|타이베이', 台中:'Taichung|타이중', 高雄:'Kaohsiung|가오슝', 台南:'Tainan|타이난', 花蓮:'Hualien|花莲|화롄',
     東京:'Tokyo|Tōkyō|东京|東京都|とうきょう|도쿄', 大阪:'Osaka|Ōsaka|大阪市|오사카', 京都:'Kyoto|Kyōto|京都市|교토',
     札幌:'Sapporo|札幌市|삿포로', 福岡:'Fukuoka|福冈|福岡市|후쿠오카', 那霸:'Naha|那覇|나하',
@@ -15,14 +18,14 @@ const aliases: Record<string, string> = {
     米蘭:'Milan|Milano|米兰|ミラノ|밀라노', 巴塞隆納:'Barcelona|巴塞罗那|バルセロナ|바르셀로나', 馬德里:'Madrid|马德里|マドリード|마드리드',
     阿姆斯特丹:'Amsterdam|アムステルダム|암스테르담', 柏林:'Berlin|ベルリン|베를린', 蘇黎世:'Zurich|Zürich|苏黎世|チューリッヒ|취리히',
     布拉格:'Prague|Praha|プラハ|프라하', 維也納:'Vienna|Wien|维也纳|ウィーン|빈',
-    紐約:'New York|New York City|NYC|纽约|ニューヨーク|뉴욕', 洛杉磯:'Los Angeles|洛杉矶|ロサンゼルス|로스앤젤레스',
-    舊金山:'San Francisco|旧金山|サンフランシスコ|샌프란시스코', 溫哥華:'Vancouver|温哥华|バンクーバー|밴쿠버', 多倫多:'Toronto|多伦多|トロント|토론토',
+    紐約:'NY|New York|New York City|NYC|纽约|ニューヨーク|뉴욕', 洛杉磯:'LA|Los Angeles|洛杉矶|ロサンゼルス|로스앤젤레스',
+    舊金山:'SF|San Francisco|旧金山|サンフランシスコ|샌프란시스코', 溫哥華:'Vancouver|温哥华|バンクーバー|밴쿠버', 多倫多:'Toronto|多伦多|トロント|토론토',
     雪梨:'Sydney|悉尼|シドニー|시드니', 墨爾本:'Melbourne|墨尔本|メルボルン|멜버른', 奧克蘭:'Auckland|奥克兰|オークランド|오클랜드',
     杜拜:'Dubai|迪拜|ドバイ|두바이', 伊斯坦堡:'Istanbul|İstanbul|伊斯坦布尔|イスタンブール|이스탄불',
     開羅:'Cairo|开罗|カイロ|카이로', 開普敦:'Cape Town|开普敦|ケープタウン|케이프타운', 里約熱內盧:'Rio de Janeiro|里约热内卢|リオデジャネイロ|리우데자네이루',
 };
 const countryCodes: Record<string, string> = {
-    台灣:'TW',日本:'JP',韓國:'KR',中國:'CN',香港:'HK',澳門:'MO',泰國:'TH',新加坡:'SG',馬來西亞:'MY',越南:'VN',印尼:'ID',
+    冰島:'IS',南極洲:'AQ',台灣:'TW',日本:'JP',韓國:'KR',中國:'CN',香港:'HK',澳門:'MO',泰國:'TH',新加坡:'SG',馬來西亞:'MY',越南:'VN',印尼:'ID',
     法國:'FR',英國:'GB',義大利:'IT',西班牙:'ES',荷蘭:'NL',德國:'DE',瑞士:'CH',捷克:'CZ',奧地利:'AT',美國:'US',加拿大:'CA',
     澳洲:'AU',紐西蘭:'NZ',阿拉伯聯合大公國:'AE',土耳其:'TR',埃及:'EG',南非:'ZA',巴西:'BR',
 };
@@ -34,7 +37,9 @@ for (const [name,code] of Object.entries(countryCodes)) {
     for (const label of [name, code, ...regions.map(region=>region.of(code))]) if (label) countries.set(normalize(label),code);
 }
 for (const [alias,code] of Object.entries({usa:'US',uk:'GB',uae:'AE',korea:'KR',韓国:'KR',香港:'HK',香港特別行政區:'HK',澳門:'MO',澳门:'MO'})) countries.set(alias,code);
-for (const point of cities) {
+// Regional marker only. Do not classify EXIF coordinates as a city in Antarctica.
+const peninsula: (typeof cities)[number] = ['南極半島','南極洲',-64.842,-62.533];
+for (const point of [...cities,peninsula]) {
     const [city,country] = point;
     for (const name of [city, ...(aliases[city]?.split('|') ?? [])]) names.set(countryCodes[country] + '/' + normalize(name),point);
 }
@@ -43,6 +48,71 @@ export function footprintIdentity(country:string, city:string) {
     const region = countries.get(normalize(country)) ?? normalize(country);
     const center = names.get(region + '/' + normalize(city));
     return { region, key: JSON.stringify([region, center?.[0] ?? normalize(city)]), center };
+}
+
+export type TripOrder = 'date' | 'region';
+const newestFirst = (a:Trip,b:Trip) => b.start_date.localeCompare(a.start_date)
+    || (b.created_at ?? '').localeCompare(a.created_at ?? '') || a.id.localeCompare(b.id);
+
+export function orderTrips(trips:readonly Trip[], order:TripOrder):Trip[] {
+    const sorted = [...trips].sort(newestFirst);
+    if (order==='date') return sorted;
+    // Insertion order gives each country and city the date of its most recent trip.
+    const countries = new Map<string,Map<string,Trip[]>>();
+    for (const trip of sorted) {
+        const {region,key} = footprintIdentity(trip.country,trip.city);
+        let cities = countries.get(region);
+        if (!cities) {
+            cities=new Map();
+            countries.set(region,cities);
+        }
+        const group = cities.get(key);
+        if (group) group.push(trip);
+        else cities.set(key,[trip]);
+    }
+    return [...countries.values()].flatMap(cities=>[...cities.values()].flat());
+}
+
+export type CityTrips = {trips:Trip[]; independent:number};
+export const cityKey = (item:Pick<Place,'country'|'city'>) => footprintIdentity(item.country,item.city).key;
+
+// A pin is just a coordinate. Include every matching trip, even when a manual pin
+// replaced the main city. Planned trips are discoverable without adding map visits.
+export function tripsByCity(trips:readonly Trip[],places:readonly Place[]) {
+    const groups = new Map<string,CityTrips>();
+    const group = (key:string) => {
+        let value=groups.get(key);
+        if (!value) {
+            value={trips:[],independent:0};
+            groups.set(key,value);
+        }
+        return value;
+    };
+    const keys = new Map<string,Set<string>>();
+    for (const trip of trips) {
+        keys.set(trip.id,new Set([cityKey(trip)]));
+    }
+    for (const place of places) {
+        const key=cityKey(place);
+        if (place.trip_id) keys.get(place.trip_id)?.add(key);
+        else group(key).independent++;
+    }
+    for (const trip of trips) {
+        for (const key of keys.get(trip.id)!) group(key).trips.push(trip);
+    }
+    for (const {trips} of groups.values()) trips.sort(newestFirst);
+    return groups;
+}
+
+// The label and order follow the latest actual visit.
+export function recentCities(visits: Place[]) {
+    const latest = new Map<string, Place>();
+    for (const visit of visits) {
+        const {key} = footprintIdentity(visit.country, visit.city);
+        const previous = latest.get(key);
+        if (!previous || previous.date < visit.date) latest.set(key, visit);
+    }
+    return [...latest.values()].sort((a,b) => b.date.localeCompare(a.date));
 }
 
 export function footprintLabel({country, city}: Pick<Place, 'country' | 'city'>) {

@@ -1,9 +1,9 @@
 export const backupMessages = {
-    '備份檔包含旅行紀錄與原始照片，換裝置也能還原。': [
-        '备份中包含旅行记录和照片原图，换设备也能恢复。',
-        'Take your trips and original photos with you, even when you switch devices.',
-        '旅の記録と元の写真をまとめて保存し、新しい端末でも復元できます。',
-        '여행 기록과 원본 사진을 함께 저장하면 기기를 바꿔도 복원할 수 있어요.',
+    '備份包含旅行、足跡與原始照片。': [
+        '备份包含旅行、足迹和照片原图。',
+        'Backups include trips, visits and original photos.',
+        '旅の記録、訪問記録、元の写真を保存します。',
+        '여행, 방문 기록과 원본 사진을 백업해요.',
     ],
     '處理照片中（{current} / {total}）': [
         '正在处理照片（{current} / {total}）','Processing photo {current} of {total}',

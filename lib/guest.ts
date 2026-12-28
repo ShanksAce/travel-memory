@@ -1,4 +1,5 @@
 'use client';
+import { accountRequest } from './account-request';
 import { parse } from 'exifr';
 import { emptyData, day, type Data } from './model';
 import { reversePhotoLocation } from './photo-location';
@@ -96,7 +97,8 @@ export async function guestUpload(form:FormData){const state=await store(),file=
  if(stop_id && !state.data.itinerary.some(s=>s.id===stop_id && s.trip_id===trip.id)) throw Error('找不到這筆紀錄。');
  const city=location?.city || suggested?.city || (lat!==null&&lng!==null?'待確認地點':trip.city),id=crypto.randomUUID();state.files[id]=file;state.data.photos.push({id,stop_id,trip_id:trip.id,filename:file.name,content_type:file.type,size:file.size,date,city,country:location?.country||suggested?.country||(lat===null||lng===null?trip.country:''),region:location?.region||'',lat,lng,source:form.get('use_selected_date')!=='1'&&taken instanceof Date?'EXIF 拍攝日期':'旅行日期／旅行地點',caption:''});await store(state);return {ok:true,id};}
 
-export async function importGuest(email: string, confirmCopy?: ConfirmGuestCopy) {
-    const run = () => importGuestRecords(email, guestSnapshot, updateGuest, localStorage, fetch, confirmCopy);
+export async function importGuest(email: string, userId: string, confirmCopy?: ConfirmGuestCopy) {
+    const run = () => importGuestRecords(email, guestSnapshot, updateGuest, localStorage,
+        (url, init) => fetch(url, accountRequest(userId, init)), confirmCopy);
     return navigator.locks ? navigator.locks.request('travel-guest-import', run) : run();
 }

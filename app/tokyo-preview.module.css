@@ -14,8 +14,31 @@
 }
 .header > div { flex: 1; }
 .header p { margin: 5px 0 0; }
-.cities {display:flex; gap:6px; flex-wrap:wrap; padding:0 18px 14px;}
-.cities button {background:var(--muted);color:var(--foreground);border:0;border-radius:24px;padding:10px 14px;cursor:pointer;}
+.country {font-size: 13px; color: var(--primary); margin-bottom: 4px;}
+.picker {display: flex; align-items: flex-start; gap: 12px; padding: 0 20px 16px;}
+.dayPicker {
+    display: grid;
+    grid-template-columns: 44px minmax(0,1fr) 44px;
+    gap: 6px;
+    align-items: center;
+    margin-bottom: 12px;
+}
+.dayPicker button:disabled {opacity: .35; cursor: default;}
+.dayPicker select {min-width: 0; text-align: center;}
+.picker select, .dayPicker select {
+    width: auto; max-width: 100%; min-height: 40px; font-size: 16px;
+    padding: 6px 12px; color: var(--foreground); background: var(--paper);
+    border: 1px solid var(--control); border-radius: var(--radius);
+}
+.cities {display: flex; gap: 6px; flex-wrap: wrap; min-width: 0;}
+.cities button {min-height: 40px;}
+.header > div, .schedule, .stop strong {min-width: 0; overflow-wrap: anywhere;}
+@media (max-width: 700px) {
+    .picker {display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 0 16px 12px;}
+    .picker select {width: 100%;}
+    .header h2 {font-size: 18px; text-wrap: balance;}
+}
+.cities button {background:var(--muted);color:var(--foreground);border:0;border-radius:24px;padding:7px 12px;cursor:pointer;font-size:14px;}
 .cities button[aria-pressed=true] {background:var(--primary);color:var(--primary-foreground);}
 .pictures {display:flex; gap:8px; margin:12px 0;}
 .pictures figure {margin:0; flex:1; min-width:0;}
@@ -50,7 +73,7 @@
 .save { align-items: end; }
 .save input { min-width: 0; }
 @media (max-width: 700px) {
-    .content { grid-template-columns: 1fr; }
+    .content { grid-template-columns: minmax(0,1fr); }
     .map :global(.map-wrap), .map :global(.world-map) { min-height: 0; height: clamp(155px, 26dvh, 245px); }
     .header, .save { padding: 14px 16px; }
     .save > * { flex: 1 1 135px; min-width: 0; }

@@ -7,6 +7,20 @@ import type { StyleSpecification } from 'maplibre-gl';
 import { localizeBasemap } from '../lib/map-language';
 import { useLanguage } from './language-provider';
 
+// Leave room for zoom, reset and attribution around numbered routes on small maps.
+function fitPlaces(map: Leaflet.Map, places: Place[], numbered: boolean) {
+    const padding: Leaflet.FitBoundsOptions = numbered
+        ? { paddingTopLeft: [58, 74], paddingBottomRight: [24, 36] }
+        : { padding: [24, 24] };
+    map.fitBounds(places.map(p => [p.lat, p.lng]), { ...padding, maxZoom: 14 });
+}
+
+function fitWorld(map: Leaflet.Map, places: Place[]) {
+    if (places.length) {
+        map.fitBounds(places.map(p => [p.lat,p.lng]), {padding:[32,32], maxZoom:4, animate:false});
+    } else map.setView([25,70],2);
+}
+
 let basemap: Promise<StyleSpecification> | undefined;
 function loadBasemap() {
     return basemap ??= fetch('https://tiles.openfreemap.org/styles/liberty').then(response => {
@@ -14,7 +28,7 @@ function loadBasemap() {
         return response.json() as Promise<StyleSpecification>;
     }).catch(error => { basemap = undefined; throw error; });
 }
-export default function WorldMap({ places, onPick, onSelect, onSelectPlace, fit = false, focus, route, numbers, activeLeg, scrollWheelZoom = false }: {
+export default function WorldMap({ places, onPick, onSelectPlace, fit = false, focus, route, numbers, activeLeg, scrollWheelZoom = false }: {
     places: Place[];
     fit?: boolean;
     scrollWheelZoom?: boolean;
@@ -24,16 +38,14 @@ export default function WorldMap({ places, onPick, onSelect, onSelectPlace, fit 
     focus?: Place | null;
     onPick?: (lat: number, lng: number) => void;
     onSelectPlace?: (place: Place) => void;
-    onSelect?: (trip: string) => void;
 }) {
     const { language, t } = useLanguage();
     const baseLayer = useRef<Leaflet.MaplibreGL | null>(null);
-    const holder = useRef<HTMLDivElement>(null), map = useRef<Leaflet.Map | null>(null), layer = useRef<Leaflet.LayerGroup | null>(null), pick = useRef(onPick), select = useRef(onSelect), selectPlace = useRef(onSelectPlace);
+    const holder = useRef<HTMLDivElement>(null), map = useRef<Leaflet.Map | null>(null), layer = useRef<Leaflet.LayerGroup | null>(null), pick = useRef(onPick), selectPlace = useRef(onSelectPlace);
     useEffect(() => {
         pick.current = onPick;
-        select.current = onSelect;
         selectPlace.current = onSelectPlace;
-    }, [onPick, onSelect, onSelectPlace]);
+    }, [onPick, onSelectPlace]);
     const [ready, setReady] = useState(false), [failed, setFailed] = useState(false);
     useEffect(() => {
         let disposed = false;
@@ -43,7 +55,7 @@ export default function WorldMap({ places, onPick, onSelect, onSelectPlace, fit 
                 return;
             // The bridge queues transition frames that can outlive a route change.
             const zoomAnimation = false;
-            const m = L.map(holder.current, { worldCopyJump: true, minZoom: 2, maxZoom: 18, scrollWheelZoom, zoomAnimation }).setView([25, 70], 2);
+            const m = L.map(holder.current, { worldCopyJump: true, minZoom: fit ? 2 : 0, maxZoom: 18, scrollWheelZoom, zoomAnimation }).setView([25, 70], 2);
             map.current = m;
             layer.current = L.layerGroup().addTo(m);
             m.on('click', e => pick.current?.(Number(e.latlng.lat.toFixed(5)), Number(((e.latlng.lng + 540) % 360 - 180).toFixed(5))));
@@ -52,7 +64,7 @@ export default function WorldMap({ places, onPick, onSelect, onSelectPlace, fit 
             observer.observe(holder.current);
         }).catch(() => { if (!disposed) setFailed(true); });
         return () => { disposed = true; observer?.disconnect(); map.current?.remove(); map.current = null; baseLayer.current = null; setReady(false); };
-    }, [scrollWheelZoom]);
+    }, [scrollWheelZoom,fit]);
     useEffect(() => {
         if (!ready || !holder.current) return;
         for (const [selector, label] of [['.leaflet-control-zoom-in', t('放大地圖')], ['.leaflet-control-zoom-out', t('縮小地圖')]]) {
@@ -107,11 +119,12 @@ export default function WorldMap({ places, onPick, onSelect, onSelectPlace, fit 
         label.textContent = p.name === p.city ? footprintLabel(p) : p.name + ' · ' + p.city;
         if (numbers?.[p.id]) marker.bindTooltip(String(numbers[p.id]), {permanent:true,direction:'center',className:'route-number'});
         if (!numbers?.[p.id]) marker.bindTooltip(label);
-        marker.on('click', e => { L.DomEvent.stopPropagation(e); selectPlace.current?.(p); select.current?.(p.trip_id); });
+        marker.on('click', e => { L.DomEvent.stopPropagation(e); selectPlace.current?.(p); });
     }
     if (activeLeg) map.current.fitBounds(activeLeg.map(p=>[p.lat,p.lng]),{padding:[35,35],maxZoom:15});
     else if (focus) map.current.setView([focus.lat, focus.lng], 15);
-    else if (fit && places.length) map.current.fitBounds(L.latLngBounds(places.map(p => [p.lat, p.lng])), { padding: [24, 24], maxZoom: 14 });
+    else if (fit && places.length) fitPlaces(map.current, places, !!numbers);
+    else if (!fit) fitWorld(map.current,places);
     }); }, [ready, places, fit, focus, route, numbers, activeLeg]);
-    return <div className="map-wrap"><div className="world-map" ref={holder} aria-label={t("互動世界地圖")}/>{failed && <div className="map-warning">{t("地圖暫時無法載入，仍可從下方查看走過的地方。")}</div>}<button type="button" className="map-reset button" onClick={() => { if (fit && places.length && map.current) map.current.fitBounds(places.map(p => [p.lat,p.lng]), {padding:[24,24],maxZoom:14}); else map.current?.setView([25,70],2); }}>{fit && places.length ? t("全部站點") : t("世界全覽")}</button></div>;
+    return <div className="map-wrap"><div className="world-map" ref={holder} aria-label={t("互動世界地圖")}/>{failed && <div className="map-warning">{t("地圖暫時無法載入，仍可從下方查看走過的地方。")}</div>}<button type="button" className="map-reset button" onClick={() => { if (fit && places.length && map.current) fitPlaces(map.current, places, !!numbers); else if (map.current) fitWorld(map.current,places); }}>{fit && places.length ? t("全部站點") : t("世界全覽")}</button></div>;
 }
