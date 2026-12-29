@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc" xml:lang="zh-Hant">
+<title id="title">系統架構與資料流｜行旅錄 v0.5.0</title>
+<desc id="desc">訪客用 IndexedDB，登入後經 Worker 驗證再存取 D1 和 R2。訪客須主動匯入。</desc>
+<defs><marker id="tip" markerWidth="9" markerHeight="9" orient="auto" refX="8" refY="4"><path d="M0 0L8 4L0 8Z" fill="#307863"/></marker></defs>
+<rect x="0" y="0" width="1600" height="900" rx="0" fill="#faf8ef" stroke="none" stroke-width="2"/>
+<g font-family="Microsoft JhengHei, PingFang TC, Noto Sans CJK TC, sans-serif">
+<rect x="50" y="46" width="9" height="44" rx="4" fill="#a45026" stroke="none" stroke-width="2"/>
+<text x="79" y="83" font-size="42" fill="#164c42" font-weight="700">系統架構與資料流</text>
+<text x="1548" y="76" font-size="23" fill="#46625c" font-weight="700" text-anchor="end">行旅錄    /    01     ·     v0.5.0     /     c8991d2</text>
+<text x="50" y="160" font-size="23" fill="#46625c" font-weight="700">01    使用者裝置</text>
+<path d="M50 178h420" fill="none" stroke="#b7cdc2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="581" y="160" font-size="23" fill="#46625c" font-weight="700">02    站內 API</text>
+<path d="M581 178h420" fill="none" stroke="#b7cdc2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1130" y="160" font-size="23" fill="#46625c" font-weight="700">03    帳號儲存空間</text>
+<path d="M1130 178h420" fill="none" stroke="#b7cdc2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="50" y="205" width="420" height="219" rx="13" fill="#ffffff" stroke="#b7cdc2" stroke-width="2"/>
+<text x="79" y="253" font-size="31" fill="#164c42" font-weight="700">瀏覽器</text>
+<text x="79" y="296" font-size="26" fill="#153e37" font-weight="700">React  /  TypeScript</text>
+<text x="79" y="342" font-size="23" fill="#153e37">2D 地圖用 Leaflet 與 MapLibre</text>
+<text x="79" y="382" font-size="23" fill="#153e37">3D 地球用 Canvas 繪製</text>
+<rect x="50" y="488" width="420" height="147" rx="13" fill="#e4f0e8" stroke="#b7cdc2" stroke-width="2"/>
+<text x="79" y="532" font-size="28" fill="#164c42" font-weight="700">訪客  /  IndexedDB</text>
+<text x="79" y="574" font-size="23" fill="#153e37">旅行、足跡與原圖留在瀏覽器</text>
+<text x="79" y="609" font-size="23" fill="#153e37">由裝置解析照片 EXIF</text>
+<rect x="581" y="205" width="420" height="430" rx="13" fill="#164c42" stroke="none" stroke-width="2"/>
+<text x="611" y="257" font-size="31" fill="#ffffff" font-weight="700">Cloudflare Workers</text>
+<text x="611" y="298" font-size="24" fill="#d8ece1">Vinext  /  Vite</text>
+<path d="M611 326h360" fill="none" stroke="#6ba190" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="611" y="372" font-size="25" fill="#ffffff" font-weight="700">身分與資料歸屬</text>
+<text x="611" y="409" font-size="22" fill="#e4f0e8">Session、帳號與旅行歸屬檢查</text>
+<text x="611" y="467" font-size="25" fill="#ffffff" font-weight="700">紀錄與檔案</text>
+<text x="611" y="504" font-size="22" fill="#e4f0e8">欄位驗證、EXIF 解析、容量限制</text>
+<text x="611" y="562" font-size="25" fill="#ffffff" font-weight="700">資料搬移</text>
+<text x="611" y="599" font-size="22" fill="#e4f0e8">訪客匯入、衝突檢查、備份還原</text>
+<rect x="1130" y="205" width="420" height="191" rx="13" fill="#e4f0e8" stroke="#b7cdc2" stroke-width="2"/>
+<text x="1159" y="253" font-size="29" fill="#164c42" font-weight="700">D1  /  關聯式資料庫</text>
+<text x="1159" y="299" font-size="23" fill="#153e37">帳號、工作階段與旅行紀錄</text>
+<text x="1159" y="337" font-size="23" fill="#153e37">兩種足跡、照片索引與站點關聯</text>
+<text x="1159" y="374" font-size="21" fill="#46625c">13 張業務表   ·   遷移 0009</text>
+<rect x="1130" y="444" width="420" height="191" rx="13" fill="#e4f0e8" stroke="#b7cdc2" stroke-width="2"/>
+<text x="1159" y="492" font-size="29" fill="#164c42" font-weight="700">R2  /  物件儲存</text>
+<text x="1159" y="538" font-size="23" fill="#153e37">私人原圖、頭貼與還原暫存檔</text>
+<text x="1159" y="576" font-size="23" fill="#153e37">由 Worker 驗證後讀寫</text>
+<text x="1159" y="613" font-size="21" fill="#46625c">公開範本照片由網站提供</text>
+<path d="M260 424V486" fill="none" stroke="#307863" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#tip)"/>
+<text x="278" y="463" font-size="20" fill="#307863" font-weight="700">訪客</text>
+<path d="M470 325H579" fill="none" stroke="#307863" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#tip)"/>
+<text x="524" y="305" font-size="20" fill="#307863" font-weight="700" text-anchor="middle">登入後</text>
+<path d="M470 560H579" fill="none" stroke="#307863" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#tip)"/>
+<text x="524" y="540" font-size="20" fill="#307863" font-weight="700" text-anchor="middle">手動匯入</text>
+<path d="M1001 303H1128" fill="none" stroke="#307863" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#tip)"/>
+<text x="1065" y="282" font-size="19" fill="#307863" font-weight="700" text-anchor="middle">查詢與寫入</text>
+<path d="M1001 538H1128" fill="none" stroke="#307863" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#tip)"/>
+<text x="1065" y="517" font-size="20" fill="#307863" font-weight="700" text-anchor="middle">檔案讀寫</text>
+<path d="M50 679H1550" fill="none" stroke="#b7cdc2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="50" y="725" font-size="26" fill="#a45026" font-weight="700">外部服務</text>
+<text x="50" y="767" font-size="20" fill="#46625c">依操作使用</text>
+<path d="M234 705v122" fill="none" stroke="#b7cdc2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="260" y="725" font-size="23" fill="#164c42" font-weight="700">瀏覽器</text>
+<text x="260" y="770" font-size="22" fill="#153e37">OpenFreeMap 底圖、Photon 地點搜尋</text>
+<text x="260" y="808" font-size="22" fill="#153e37">Google Maps 開啟外部導航</text>
+<path d="M728 705v122" fill="none" stroke="#b7cdc2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="754" y="725" font-size="23" fill="#164c42" font-weight="700">瀏覽器或 Worker</text>
+<text x="754" y="770" font-size="22" fill="#153e37">勾選照片反查後，才將約略座標</text>
+<text x="754" y="808" font-size="22" fill="#153e37">送至 Photon，經緯度各取兩位小數</text>
+<path d="M1194 705v122" fill="none" stroke="#b7cdc2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1220" y="725" font-size="23" fill="#164c42" font-weight="700">Worker</text>
+<text x="1220" y="770" font-size="22" fill="#153e37">Google OAuth 驗證身分</text>
+<text x="1220" y="808" font-size="22" fill="#153e37">Resend 重設信限測試寄送</text>
+<text x="50" y="870" font-size="20" fill="#46625c">圖 1    箭頭表示發起請求的方向。登入不會自動匯入訪客資料。</text>
+</g>
+</svg>

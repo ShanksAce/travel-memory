@@ -110,7 +110,7 @@ npm run test:account
 - API：每次以 session 解析使用者，再對 Trip 與相關資源做 ownership 驗證。
 
 ## 技術
-React／TypeScript、Vinext App Router、Cloudflare Workers、D1、R2、Drizzle migrations、Leaflet／OpenStreetMap、Zod、exifr。
+React／TypeScript、Vinext App Router、Cloudflare Workers、D1、R2、Drizzle migrations、Leaflet、MapLibre、OpenFreeMap／OpenStreetMap、Zod、exifr。
 
 主要位置：
 - `app/travel-app.tsx`：主要互動介面
@@ -130,14 +130,14 @@ React／TypeScript、Vinext App Router、Cloudflare Workers、D1、R2、Drizzle 
 - [展示流程](docs/展示流程.md)
 - [發表材料、架構與 ER 圖](docs/發表材料.md)
 - [口試說明](docs/口試說明.md)
-- [測試紀錄](docs/test-results.json)
+- [本機測試摘要](IMPLEMENTATION_STATUS.md#phase5-local) · [API 整合測試明細](docs/test-results.json)
 - [資料與授權](docs/資料與授權.md)
 
 ## 版本管理
 目前的 `v0.5.0` 合併版包含原 v0.5.1 的城市標籤調整及首次載入修正，詳見[更新紀錄](CHANGELOG.md)。比對部署版本時請使用提交編號，歷史紀錄見[交接摘要](HANDOFF.md)。程式版本與正式網站中的旅行資料分開保存。回復程式版本不會自動回復或刪除 D1／R2 中的使用者資料。
 
 ## 已知界線
-這是可運作的專題版本，並非完成商用驗證的服務。GPS 分類使用約 50 個城市的離線中心點，50 公里內才提供鄰近城市建議；可另行勾選 Photon 約略座標反查，無法辨識照片裡的景點。不含 AI 圖像辨識。沒有 GPS 時不猜測位置。到訪統計合併已出發旅行的主要城市及手動足跡。單獨上傳照片不會增加到訪數。
+這是可運作的專題版本，並非完成商用驗證的服務。GPS 分類使用 54 個城市的離線中心點，最近距離小於 50 公里才提供鄰近城市建議；可另行勾選 Photon 約略座標反查，無法辨識照片裡的景點。不含 AI 圖像辨識。沒有 GPS 時不猜測位置。到訪統計合併已出發旅行的主要城市及手動足跡。單獨上傳照片不會增加到訪數。
 
 線上地圖底圖需要網路，範本圖片由網站提供。每次最多 20 張照片，每張 12 MiB。HEIC 請先轉 JPEG。每趟最多 366 天。倒數使用台北日曆日期，照片 EXIF 無時區時保留相機記錄的日期。尚未完成正式商用等級的壓力測試與電子郵件驗證。
 

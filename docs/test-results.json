@@ -1,7 +1,11 @@
 {
-  "run_at": "2026-11-21T18:13:35.615Z",
+  "version": "0.5.0",
+  "commit": "c8991d2b8eccc596ac605c6e050c2dd9f66526b5",
+  "suite": "tests/integration.mjs",
+  "command": "npm run test:local",
+  "run_at": "2026-12-29T08:30:12.397Z",
   "environment": "local development, real D1 and R2 emulation",
-  "passed": 35,
+  "passed": 46,
   "tests": [
     {
       "name": "Anonymous API is rejected",
@@ -104,6 +108,34 @@
       "passed": true
     },
     {
+      "name": "Reject duplicate stop IDs without changing order",
+      "passed": true
+    },
+    {
+      "name": "Save a full day after a rejected reorder",
+      "passed": true
+    },
+    {
+      "name": "Reject stale day order",
+      "passed": true
+    },
+    {
+      "name": "Persist order and mark changed incoming leg for review",
+      "passed": true
+    },
+    {
+      "name": "A new stop follows manually ranked stops",
+      "passed": true
+    },
+    {
+      "name": "Delete the added stop",
+      "passed": true
+    },
+    {
+      "name": "Link existing diary to a stop",
+      "passed": true
+    },
+    {
       "name": "Reload preserves related records",
       "passed": true
     },
@@ -120,7 +152,23 @@
       "passed": true
     },
     {
+      "name": "Restore preserves manual order and archived leg",
+      "passed": true
+    },
+    {
       "name": "Restore preserves original photo bytes, location and diary",
+      "passed": true
+    },
+    {
+      "name": "Restore relinks diary and photo to new stop",
+      "passed": true
+    },
+    {
+      "name": "Delete a linked stop",
+      "passed": true
+    },
+    {
+      "name": "Stop deletion retains diary and original photo",
       "passed": true
     },
     {

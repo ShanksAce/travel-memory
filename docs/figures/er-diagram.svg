@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc" xml:lang="zh-Hant">
+<title id="title">資料表關聯圖｜行旅錄 v0.5.0</title>
+<desc id="desc">帳號直接擁有獨立足跡。旅行擁有關聯足跡、待辦、站點、照片、日記。刪站只解除照片和日記的關聯。</desc>
+<defs><marker id="tip" markerWidth="9" markerHeight="9" orient="auto" refX="8" refY="4"><path d="M0 0L8 4L0 8Z" fill="#307863"/></marker></defs>
+<rect x="0" y="0" width="1600" height="900" rx="0" fill="#faf8ef" stroke="none" stroke-width="2"/>
+<g font-family="Microsoft JhengHei, PingFang TC, Noto Sans CJK TC, sans-serif">
+<rect x="50" y="46" width="9" height="44" rx="4" fill="#a45026" stroke="none" stroke-width="2"/>
+<text x="79" y="83" font-size="42" fill="#164c42" font-weight="700">資料表關聯圖</text>
+<text x="1548" y="76" font-size="23" fill="#46625c" font-weight="700" text-anchor="end">行旅錄    /    02     ·     v0.5.0     /     c8991d2</text>
+<path d="M50 135h47" fill="none" stroke="#307863" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="111" y="142" font-size="21" fill="#153e37">外鍵，刪除時連帶刪除</text>
+<path d="M420 135h47" fill="none" stroke="#a45026" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="481" y="142" font-size="21" fill="#153e37">外鍵，刪站時清空 stop_id</text>
+<path d="M813 135h47" fill="none" stroke="#616c88" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="8 7"/>
+<text x="874" y="142" font-size="21" fill="#153e37">後端檢查歸屬</text>
+<text x="1548" y="142" font-size="21" fill="#46625c" font-weight="700" text-anchor="end">D1  0009    /    13 張表    ·    11 條外鍵</text>
+<rect x="472" y="289" width="270" height="169" rx="13" fill="#164c42" stroke="none" stroke-width="2"/>
+<text x="495" y="332" font-size="32" fill="#ffffff" font-weight="700" font-family="Consolas, Menlo, monospace">users</text>
+<text x="495" y="367" font-size="22" fill="#d9ece3">帳號</text>
+<path d="M495 386h224" fill="none" stroke="#88b09f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="495" y="428" font-size="20" fill="#ffffff" font-family="Consolas, Menlo, monospace">PK id</text>
+<rect x="861" y="289" width="270" height="169" rx="13" fill="#164c42" stroke="none" stroke-width="2"/>
+<text x="884" y="332" font-size="32" fill="#ffffff" font-weight="700" font-family="Consolas, Menlo, monospace">trips</text>
+<text x="884" y="367" font-size="22" fill="#d9ece3">旅行</text>
+<path d="M884 386h224" fill="none" stroke="#88b09f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="884" y="428" font-size="20" fill="#ffffff" font-family="Consolas, Menlo, monospace">PK id  ·  user_id</text>
+<path d="M742 373H861" fill="none" stroke="#616c88" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="8 7"/>
+<text x="757" y="361" font-size="20" fill="#616c88" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">1</text>
+<text x="830" y="361" font-size="20" fill="#616c88" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">0..*</text>
+<text x="802" y="402" font-size="20" fill="#616c88" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">user_id</text>
+<path d="M472 373H410M410 243V723" fill="none" stroke="#307863" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="451" y="361" font-size="20" fill="#307863" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">1</text>
+<rect x="50" y="188" width="280" height="111" rx="11" fill="#ffffff" stroke="#b7cdc2" stroke-width="2"/>
+<text x="70" y="221" font-size="25" fill="#164c42" font-weight="700" font-family="Consolas, Menlo, monospace">sessions</text>
+<text x="70" y="250" font-size="20" fill="#46625c">登入工作階段</text>
+<text x="70" y="280" font-size="19" fill="#153e37" font-family="Consolas, Menlo, monospace">PK token_hash</text>
+<path d="M330 243H410" fill="none" stroke="#307863" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="365" y="233" font-size="20" fill="#307863" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">0..*</text>
+<circle cx="410" cy="243" r="5" fill="#307863"/>
+<rect x="50" y="348" width="280" height="111" rx="11" fill="#ffffff" stroke="#b7cdc2" stroke-width="2"/>
+<text x="70" y="381" font-size="25" fill="#164c42" font-weight="700" font-family="Consolas, Menlo, monospace">password_resets</text>
+<text x="70" y="410" font-size="20" fill="#46625c">重設密碼</text>
+<text x="70" y="440" font-size="19" fill="#153e37" font-family="Consolas, Menlo, monospace">PK/FK user_id</text>
+<path d="M330 403H410" fill="none" stroke="#307863" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="365" y="393" font-size="20" fill="#307863" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">0..1</text>
+<circle cx="410" cy="403" r="5" fill="#307863"/>
+<rect x="50" y="508" width="280" height="111" rx="11" fill="#ffffff" stroke="#b7cdc2" stroke-width="2"/>
+<text x="70" y="541" font-size="25" fill="#164c42" font-weight="700" font-family="Consolas, Menlo, monospace">backup_restores</text>
+<text x="70" y="570" font-size="20" fill="#46625c">還原紀錄</text>
+<text x="70" y="600" font-size="19" fill="#153e37" font-family="Consolas, Menlo, monospace">PK (user_id, digest)</text>
+<path d="M330 563H410" fill="none" stroke="#307863" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="365" y="553" font-size="20" fill="#307863" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">0..*</text>
+<circle cx="410" cy="563" r="5" fill="#307863"/>
+<rect x="50" y="668" width="280" height="111" rx="11" fill="#e4f0e8" stroke="#307863" stroke-width="2"/>
+<text x="70" y="701" font-size="25" fill="#164c42" font-weight="700" font-family="Consolas, Menlo, monospace">standalone_places</text>
+<text x="70" y="730" font-size="20" fill="#164c42" font-weight="700">獨立足跡</text>
+<text x="70" y="760" font-size="19" fill="#153e37" font-family="Consolas, Menlo, monospace">PK id  ·  FK user_id</text>
+<path d="M330 723H410" fill="none" stroke="#307863" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="365" y="713" font-size="20" fill="#307863" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">0..*</text>
+<circle cx="410" cy="723" r="5" fill="#307863"/>
+<circle cx="410" cy="373" r="5" fill="#307863"/>
+<path d="M1131 373H1173M1173 228V748" fill="none" stroke="#307863" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1149" y="361" font-size="20" fill="#307863" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">1</text>
+<rect x="1242" y="173" width="254" height="110" rx="11" fill="#e4f0e8" stroke="#307863" stroke-width="2"/>
+<text x="1262" y="206" font-size="25" fill="#164c42" font-weight="700" font-family="Consolas, Menlo, monospace">places</text>
+<text x="1262" y="235" font-size="20" fill="#164c42" font-weight="700">隨旅行儲存的足跡</text>
+<text x="1262" y="265" font-size="19" fill="#153e37" font-family="Consolas, Menlo, monospace">PK id  ·  FK trip_id</text>
+<path d="M1173 228H1242" fill="none" stroke="#307863" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1207" y="218" font-size="20" fill="#307863" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">0..*</text>
+<circle cx="1173" cy="228" r="5" fill="#307863"/>
+<rect x="1242" y="303" width="254" height="110" rx="11" fill="#ffffff" stroke="#b7cdc2" stroke-width="2"/>
+<text x="1262" y="336" font-size="25" fill="#164c42" font-weight="700" font-family="Consolas, Menlo, monospace">tasks</text>
+<text x="1262" y="365" font-size="20" fill="#46625c">準備清單</text>
+<text x="1262" y="395" font-size="19" fill="#153e37" font-family="Consolas, Menlo, monospace">PK id  ·  FK trip_id</text>
+<path d="M1173 358H1242" fill="none" stroke="#307863" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1207" y="348" font-size="20" fill="#307863" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">0..*</text>
+<circle cx="1173" cy="358" r="5" fill="#307863"/>
+<rect x="1242" y="433" width="254" height="110" rx="11" fill="#ffffff" stroke="#b7cdc2" stroke-width="2"/>
+<text x="1262" y="466" font-size="25" fill="#164c42" font-weight="700" font-family="Consolas, Menlo, monospace">itinerary</text>
+<text x="1262" y="495" font-size="20" fill="#46625c">每日行程站點</text>
+<text x="1262" y="525" font-size="19" fill="#153e37" font-family="Consolas, Menlo, monospace">PK id  ·  FK trip_id</text>
+<path d="M1173 488H1242" fill="none" stroke="#307863" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1207" y="478" font-size="20" fill="#307863" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">0..*</text>
+<circle cx="1173" cy="488" r="5" fill="#307863"/>
+<rect x="1242" y="563" width="254" height="110" rx="11" fill="#ffffff" stroke="#b7cdc2" stroke-width="2"/>
+<text x="1262" y="596" font-size="25" fill="#164c42" font-weight="700" font-family="Consolas, Menlo, monospace">photos</text>
+<text x="1262" y="625" font-size="20" fill="#46625c">照片索引</text>
+<text x="1262" y="655" font-size="19" fill="#153e37" font-family="Consolas, Menlo, monospace">PK id  ·  FK stop_id</text>
+<path d="M1173 618H1242" fill="none" stroke="#307863" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1207" y="608" font-size="20" fill="#307863" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">0..*</text>
+<circle cx="1173" cy="618" r="5" fill="#307863"/>
+<rect x="1242" y="693" width="254" height="110" rx="11" fill="#ffffff" stroke="#b7cdc2" stroke-width="2"/>
+<text x="1262" y="726" font-size="25" fill="#164c42" font-weight="700" font-family="Consolas, Menlo, monospace">diaries</text>
+<text x="1262" y="755" font-size="20" fill="#46625c">心情日記</text>
+<text x="1262" y="785" font-size="19" fill="#153e37" font-family="Consolas, Menlo, monospace">PK id  ·  FK stop_id</text>
+<path d="M1173 748H1242" fill="none" stroke="#307863" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1207" y="738" font-size="20" fill="#307863" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">0..*</text>
+<circle cx="1173" cy="748" r="5" fill="#307863"/>
+<circle cx="1173" cy="373" r="5" fill="#307863"/>
+<path d="M1496 488H1562V748H1496M1496 618H1562" fill="none" stroke="#a45026" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1562" cy="618" r="5" fill="#a45026"/>
+<text x="1528" y="476" font-size="20" fill="#a45026" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">0..1</text>
+<text x="1528" y="606" font-size="20" fill="#a45026" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">0..*</text>
+<text x="1528" y="736" font-size="20" fill="#a45026" font-weight="700" text-anchor="middle" font-family="Consolas, Menlo, monospace">0..*</text>
+<text x="472" y="215" font-size="23" fill="#46625c" font-weight="700">帳號資料</text>
+<text x="861" y="215" font-size="23" fill="#46625c" font-weight="700">旅行資料</text>
+<text x="472" y="550" font-size="23" fill="#46625c" font-weight="700">獨立計數與鎖定表</text>
+<path d="M472 570H1131" fill="none" stroke="#b7cdc2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="472" y="595" width="310" height="112" rx="11" fill="#ffffff" stroke="#b7cdc2" stroke-width="2"/>
+<text x="492" y="628" font-size="25" fill="#164c42" font-weight="700" font-family="Consolas, Menlo, monospace">auth_attempts</text>
+<text x="492" y="657" font-size="20" fill="#46625c">登入失敗次數</text>
+<text x="492" y="687" font-size="19" fill="#153e37" font-family="Consolas, Menlo, monospace">PK attempt_key</text>
+<rect x="821" y="595" width="310" height="112" rx="11" fill="#ffffff" stroke="#b7cdc2" stroke-width="2"/>
+<text x="841" y="628" font-size="25" fill="#164c42" font-weight="700" font-family="Consolas, Menlo, monospace">write_limits</text>
+<text x="841" y="657" font-size="20" fill="#46625c">寫入頻率與檔案寫入鎖</text>
+<text x="841" y="687" font-size="19" fill="#153e37" font-family="Consolas, Menlo, monospace">PK scope</text>
+<text x="472" y="759" font-size="21" fill="#46625c">users 左側四張表均以 user_id 作外鍵。</text>
+<text x="472" y="790" font-size="21" fill="#46625c">trips 右側五張表均以 trip_id 作外鍵。</text>
+<path d="M50 827H1550" fill="none" stroke="#b7cdc2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="50" y="870" font-size="20" fill="#46625c">圖 2    PK 為主鍵，FK 為外鍵。每筆照片或日記可連結同趟旅行中的一站。</text>
+<text x="1548" y="870" font-size="20" fill="#46625c" text-anchor="end">1  必有一筆      0..1  至多一筆      0..*  零到多筆</text>
+</g>
+</svg>
