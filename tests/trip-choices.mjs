@@ -117,6 +117,31 @@ async function checkNearbyCities(page) {
         }
     }
     console.log('PASS Guangzhou and Hong Kong labels stay separate and open their own trips on mobile and desktop');
+
+    // Check the inset focus ring after rotation, across the stacked-controls breakpoint and on desktop.
+    for (const [width,height] of [[430,932],[814,430],[932,430],[667,375],[520,780],[521,780],[430,932],[1262,810],[1920,1080]]) {
+        await page.setViewportSize({width,height});
+        await globe.press('ArrowRight');
+        await globe.press('ArrowLeft');
+        await positions(width+'×'+height);
+        const layout=await globe.evaluate(canvas=>{
+            const rect=selector=>canvas.parentElement.querySelector(selector).getBoundingClientRect();
+            const box=canvas.getBoundingClientRect(), credit=rect('.flight-map-credit'), bar=rect('.globe-controls');
+            const header=document.querySelector('.site-header').getBoundingClientRect();
+            return {
+                focus:canvas.matches(':focus-visible') && parseFloat(getComputedStyle(canvas).outlineWidth)>0,
+                gap:bar.left-credit.right,
+                inset:Math.min(credit.left-box.left,box.right-bar.right,box.bottom-credit.bottom,box.bottom-bar.bottom),
+                below:Math.min(credit.top,bar.top)>=box.bottom-1,
+                fits:box.height+header.height<=innerHeight+1,
+                overflow:document.documentElement.scrollWidth-innerWidth
+            };
+        });
+        const detail=JSON.stringify({width,height,...layout});
+        assert.ok(layout.focus && layout.gap>0 && layout.fits && layout.overflow<=1,detail);
+        assert.ok(width<=520 ? layout.below : layout.inset>=12,detail);
+    }
+    console.log('PASS globe credit and controls clear the focus ring in portrait, landscape and desktop layouts');
 }
 
 export async function checkTripChoices(browser,base) {

@@ -11,11 +11,12 @@ type View = { lng: number; lat: number; zoom: number };
 
 type Marker = { place: Place; vector: Vector };
 type Pin = { x:number; y:number; place:Place };
+type Overlay = { left:number; right:number; top:number; bottom:number };
 type Label = { left:number; right:number; y:number; pin:Pin };
 
 // Keep the pin at its true position. Nearby cities can share almost the same
 // projected pixel, so try both sides and then stagger the names vertically.
-function positionLabel(pin:Pin, width:number, pins:Pin[], labels:Label[], w:number, h:number):Label | undefined {
+function positionLabel(pin:Pin, width:number, pins:Pin[], labels:Label[], overlays:Overlay[], w:number, h:number):Label | undefined {
     // Start on the side facing away from the closest neighbour. This also
     // keeps leader lines from crossing when two pins nearly coincide.
     let nearest=pin, distance=32*32;
@@ -33,7 +34,7 @@ function positionLabel(pin:Pin, width:number, pins:Pin[], labels:Label[], w:numb
         for (const left of sides) {
             const right=left+width;
             if (left<8 || right>w-8) continue;
-            if (w>480 && y>h-54 && (left<118 || right>w-144)) continue;
+            if (overlays.some(box=>left<box.right+4 && right>box.left-4 && y>box.top-10 && y<box.bottom+10)) continue;
             if (labels.some(l=>Math.abs(l.y-y)<19 && l.left<right+6 && l.right>left-6)) continue;
             if (pins.some(p=>Math.abs(p.y-y)<13 && p.x>left-8 && p.x<right+8)) continue;
             return {left,right,y,pin};
@@ -73,6 +74,8 @@ export default function WorldGlobe({ places, onSelect, flightTarget, presentatio
 }) {
     const { t } = useLanguage();
     const canvas = useRef<HTMLCanvasElement>(null);
+    const credit = useRef<HTMLAnchorElement>(null);
+    const controls = useRef<HTMLDivElement>(null);
     const view = useRef(initial);
     const points = useRef<Marker[]>([]);
     const land = useRef<{ dots: Vector[]; coasts: Vector[][] } | null>(null);
@@ -205,6 +208,14 @@ export default function WorldGlobe({ places, onSelect, flightTarget, presentatio
             context.strokeStyle = gallery ? '#7899b673' : '#89cbfab0';
             context.lineWidth = gallery ? .8 : 1.25;
             context.stroke();
+            // Below the mobile breakpoint the controls move to a separate row.
+            // Use their actual bounds instead of assuming a fixed size or placement.
+            const overlays:Overlay[]=[];
+            for (const el of [credit.current,controls.current]) {
+                if (!el) continue;
+                const left=el.offsetLeft-node.offsetLeft, top=el.offsetTop-node.offsetTop;
+                if (top<h) overlays.push({left,top,right:left+el.offsetWidth,bottom:top+el.offsetHeight});
+            }
             const pins:Pin[]=[], placed:Label[]=[];
             for (const marker of points.current) {
                 const {x,y,depth}=project(marker.vector);
@@ -215,7 +226,7 @@ export default function WorldGlobe({ places, onSelect, flightTarget, presentatio
             context.textBaseline = 'middle';
             for (const pin of pins) {
                 const width=context.measureText(pin.place.city).width;
-                const label=positionLabel(pin,width,pins,placed,w,h);
+                const label=positionLabel(pin,width,pins,placed,overlays,w,h);
                 if (!label) continue;
                 placed.push(label);
                 if (label.y===pin.y) continue;
@@ -340,8 +351,8 @@ export default function WorldGlobe({ places, onSelect, flightTarget, presentatio
             }}
             onLostPointerCapture={()=>{drag.current=null;setDragging(false);repaint.current();}}
         />
-        <a className="flight-map-credit" href="https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/" target="_blank" rel="noreferrer">NASA · Blue Marble</a>
-        <div className="globe-controls" aria-label={t("地球控制")}>
+        <a ref={credit} className="flight-map-credit" href="https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/" target="_blank" rel="noreferrer">NASA · Blue Marble</a>
+        <div ref={controls} className="globe-controls" aria-label={t("地球控制")}>
             <button type="button" aria-label={t("放大地球")} onClick={()=>move(0,0,.26)}><Plus size={17}/></button>
             <button type="button" aria-label={t("縮小地球")} onClick={()=>move(0,0,-.26)}><Minus size={17}/></button>
             <button type="button" aria-label={t("重設地球視角")} onClick={()=>{view.current=galleryView(places);repaint.current();}}><RotateCcw size={16}/></button>

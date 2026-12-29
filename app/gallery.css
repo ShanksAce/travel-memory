@@ -264,7 +264,16 @@
 }
 
 .world-globe.world-globe-gallery {
+    --globe-inset: 16px;
     background: transparent;
+}
+
+/* Leave room for the sticky navigation when the screen is short. */
+@media (min-width: 521px) {
+    .world-globe-gallery canvas {
+        max-height: max(180px, calc(100svh - var(--site-nav-height) - 20px));
+        scroll-margin-top: calc(var(--site-nav-height) + 10px);
+    }
 }
 
 .world-globe-gallery::before {
@@ -277,8 +286,8 @@
 }
 
 .world-globe-gallery .globe-controls {
-    right: 0;
-    bottom: 8px;
+    right: var(--globe-inset);
+    bottom: var(--globe-inset);
     padding: 3px;
     gap: 0;
     border-radius: var(--radius-pill);
@@ -300,7 +309,8 @@
 }
 
 .world-globe-gallery .flight-map-credit {
-    left: 0;
+    left: var(--globe-inset);
+    bottom: var(--globe-inset);
     color: var(--muted-foreground);
     background: var(--paper);
     border-radius: var(--radius-pill);
@@ -456,6 +466,9 @@
 }
 
 @media (max-width: 800px) {
+    /* The header wraps into a 52px action row and a 44px link row. */
+    .world-globe-gallery { --site-nav-height: 96px; }
+
     .site-nav {
         grid-template-columns: 1fr auto;
         grid-template-areas: "brand actions" "links links";
