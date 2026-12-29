@@ -133,7 +133,10 @@ export function worldOverview(data: Data, now = today()) {
         }, false);
     }
     const cities = [...byCity.values()];
-    const summary = { countries:regions.size, cities:cities.length, days:travelDays(data.trips,now), photos:data.photos.length };
+    const summary = {
+        countries:regions.size, cities:cities.length, trips:data.trips.length-upcoming.size,
+        days:travelDays(data.trips,now), photos:data.photos.length,
+    };
     return {summary, visits, cities, automatic};
 }
 

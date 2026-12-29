@@ -102,7 +102,7 @@ export async function checkStartup(browser,base) {
         assert.deepEqual(await stats.allTextContents(),values);
         assert.equal(await alert.count(),0);
     };
-    const expected=['1','1','3','0'];
+    const expected=['1','1','1','3','0'];
     try {
         page.on('pageerror',error=>errors.push(error.message));
         page.on('request',r=>{if(r.url().startsWith(base+'/')) pending.add(r);});
@@ -113,7 +113,7 @@ export async function checkStartup(browser,base) {
         page.on('request',observe);
         const started=Date.now();
         await page.goto(base+'/',{waitUntil:'domcontentloaded'});
-        await ready(['0','0','0','0']);
+        await ready(['0','0','0','0','0']);
         const elapsed=Date.now()-started;
         assert.ok(elapsed<17000,'Home took '+elapsed+' ms from navigation to visible stats');
         await settled(page);

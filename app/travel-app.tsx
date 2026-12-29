@@ -490,11 +490,12 @@ export default function TravelApp({ user, initialPreview }: {
                             {worldView === '3d' ? <WorldGlobe places={mapPlaces} onSelect={openVisit} presentation="gallery"/>
                                 : <WorldMap places={mapPlaces} onSelectPlace={openVisit} scrollWheelZoom/>}
                         </div>
-                        {datedVisits.length > 0 && <CityChips visits={visits} tripGroups={cityTrips} openVisit={openVisit}/>}
+                        {datedVisits.length > 0 && <CityChips visits={visits} openVisit={openVisit}/>}
                         <dl className="world-stats" aria-label={tr("旅行統計")}>
                             {[
                                 { value: summary.countries, label: tr("到訪國家／地區") },
                                 { value: summary.cities, label: tr("到訪城市") },
+                                { value: summary.trips, label: tr("旅行趟數") },
                                 { value: summary.days, label: tr("旅行天數") },
                                 { value: summary.photos, label: tr("旅行照片") },
                             ].map(item => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}

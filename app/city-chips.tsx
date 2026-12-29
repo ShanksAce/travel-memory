@@ -2,19 +2,12 @@
 
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, MapPin, X } from 'lucide-react';
-import { cityKey, type CityTrips, footprintIdentity, footprintLabel, locatedFootprint, recentCities } from '../lib/footprints';
+import { type CityTrips, footprintIdentity, footprintLabel, locatedFootprint, recentCities } from '../lib/footprints';
 import type { Place } from '../lib/model';
 import { useLanguage } from './language-provider';
 import styles from './city-chips.module.css';
 
 const normalize = (s:string) => s.normalize('NFKC').toLowerCase().replaceAll('臺','台').trim();
-
-type TripGroups = ReadonlyMap<string,CityTrips>;
-
-function TripCount({count}: {count:number}) {
-    const {t}=useLanguage();
-    return count>1 ? <small className={styles.count}>{t('{count} 趟旅行',{count})}</small> : null;
-}
 
 export function CityTripPicker({city,group,today,openTrip,independent,close}: {
     city:Place; group:CityTrips; today:string;
@@ -53,8 +46,7 @@ export function CityTripPicker({city,group,today,openTrip,independent,close}: {
     </dialog>;
 }
 
-function CityList({cities, tripGroups, openVisit, close}: {
-    tripGroups:TripGroups;
+function CityList({cities, openVisit, close}: {
     cities: Place[]; openVisit: (place:Place)=>void; close:()=>void;
 }) {
     const { t } = useLanguage();
@@ -84,44 +76,60 @@ function CityList({cities, tripGroups, openVisit, close}: {
             {[...groups].map(([region,places])=><section key={region}>
                 <h3>{places[0].country}</h3>
                 {places.map(p=><button key={p.id} onClick={()=>{dialog.current?.close();openVisit(p);}}>
-                    <span>{p.city} <TripCount count={tripGroups.get(cityKey(p))?.trips.length ?? 0}/></span><time>{p.date}</time>
+                    <span>{p.city}</span><time>{p.date}</time>
                 </button>)}
             </section>)}
         </div>
     </dialog>;
 }
 
-export default function CityChips({visits,tripGroups,openVisit}: {visits:Place[];tripGroups:TripGroups;openVisit:(place:Place)=>void}) {
+export default function CityChips({visits,openVisit}: {visits:Place[];openVisit:(place:Place)=>void}) {
     const {t} = useLanguage();
     const [open,setOpen] = useState(false);
     const row = useRef<HTMLDivElement>(null);
     const more = useRef<HTMLButtonElement>(null);
     const cities = useMemo(()=>recentCities(visits),[visits]);
 
-    // Measure real localized pills, including the overflow control. Only a bounded
-    // prefix can fit in two rows at the maximum page width.
+    const duplicateNames = useMemo(()=>{
+        const seen = new Set<string>(), repeated = new Set<string>();
+        for (const city of cities) {
+            const name = normalize(city.city);
+            if (seen.has(name)) repeated.add(name);
+            seen.add(name);
+        }
+        return repeated;
+    },[cities]);
+
+    // Keep the most recent cities on one line, reserving room for the localized overflow button.
     useLayoutEffect(()=>{
         const root=row.current!, trigger=more.current!;
         const chips=Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-city]'));
         const fit=()=>{
             if(!root.clientWidth || !chips.length) return;
             trigger.hidden=true;
+            chips[0].style.maxWidth='';
             for (const chip of chips) chip.hidden=false;
-            const thirdRow=(el:HTMLElement)=>el.offsetTop >= chips[0].offsetTop + 2 * chips[0].offsetHeight;
-            let n=chips.findIndex(thirdRow);
-            if(n<0) n=chips.length;
-            if(n===cities.length) return;
-            for(let i=n;i<chips.length;i++) chips[i].hidden=true;
+            const gap=parseFloat(getComputedStyle(root).columnGap);
+            const widths=chips.map(chip=>chip.getBoundingClientRect().width+gap);
+            let used=widths.reduce((sum,width)=>sum+width,0);
+            let n=chips.length;
+            if(n===cities.length && used-gap<=root.clientWidth) return;
             trigger.hidden=false;
+            if(n===cities.length) used-=widths[--n];
             while(true) {
                 trigger.textContent=t('＋另外 {count} 個城市',{count:cities.length-n});
-                if(n<=1 || !thirdRow(trigger)) break;
-                chips[--n].hidden=true;
+                const remaining=root.clientWidth-trigger.getBoundingClientRect().width;
+                if(used<=remaining) break;
+                if(n===1) {
+                    chips[0].style.maxWidth=(remaining-gap)+'px';
+                    break;
+                }
+                used-=widths[--n];
             }
+            for(let i=n;i<chips.length;i++) chips[i].hidden=true;
         };
         fit();
-        // Hiding pills changes the row height. Only respond to width changes
-        // and keep layout writes outside ResizeObserver's delivery cycle.
+        // Keep layout writes outside ResizeObserver's delivery cycle.
         let width=root.clientWidth;
         let frame=0;
         const queueFit=()=>{
@@ -143,14 +151,16 @@ export default function CityChips({visits,tripGroups,openVisit}: {visits:Place[]
     },[cities,t]);
     return <>
         <div ref={row} className={'place-chips '+styles.chips} aria-label={t('到訪足跡')}>
-            {cities.slice(0,48).map(p=>{
-                const label=footprintLabel(p)+(locatedFootprint(p)?'':' · '+t('待定位'));
-                return <button key={p.id} data-city title={label} onClick={()=>openVisit(p)}>
-                    <MapPin size={14} aria-hidden="true"/><span>{label}</span>
+            {cities.slice(0,6).map(p=>{
+                const suffix=locatedFootprint(p)?'':' · '+t('待定位');
+                const name=duplicateNames.has(normalize(p.city)) ? footprintLabel(p) : p.city;
+                const label=footprintLabel(p)+suffix;
+                return <button key={p.id} data-city title={label} aria-label={label} onClick={()=>openVisit(p)}>
+                    <MapPin size={14} aria-hidden/><span>{name}{suffix}</span>
                 </button>;
             })}
             <button ref={more} hidden aria-haspopup="dialog" onClick={()=>setOpen(true)}/>
         </div>
-        {open && <CityList cities={cities} tripGroups={tripGroups} openVisit={openVisit} close={()=>setOpen(false)}/>}
+        {open && <CityList cities={cities} openVisit={openVisit} close={()=>setOpen(false)}/>}
     </>;
 }

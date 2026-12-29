@@ -61,14 +61,14 @@ export async function checkFootprints(browser, base, capture=async()=>{}) {
     }));
     try {
         await page.goto(base+'/');
-        await stats([0,0,0,0]);
+        await stats([0,0,0,0,0]);
         const directActions=page.getByRole('button',{name:/^(新增足跡|管理足跡|旅行足跡)$/});
         assert.equal(await directActions.count(),0);
         await openTripVisits(page);
         assert.equal(await button('返回我的旅行').count(),1);
         await add('法國','巴黎','2019-01-02');
         await page.reload();
-        await stats([1,1,0,0]);
+        await stats([1,1,0,0,0]);
         await noOverflow();
         await capture(page,'hero');
         const chip=page.locator('.world-hero button[data-city]:visible').first();
@@ -82,7 +82,7 @@ export async function checkFootprints(browser, base, capture=async()=>{}) {
         await add('法國','巴黎','2020-03-01');
         assert.equal(await rows.count(),2);
         await button('返回我的世界').click();
-        await stats([1,1,0,0]);
+        await stats([1,1,0,0,0]);
         // Exercise the globe when the only pin would otherwise be behind it.
         const globe=page.locator('.world-visual-3d canvas');
         await globe.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
@@ -117,7 +117,7 @@ export async function checkFootprints(browser, base, capture=async()=>{}) {
                 await fresh.getByText(message,{exact:true}).waitFor();
             }
             await fresh.goto(base+'/');
-            await stats([1,1,0,0],fresh);
+            await stats([1,1,0,0,0],fresh);
             await openTripVisits(fresh);
             await fresh.locator('li time').filter({hasText:'2019-02-01'}).first().waitFor();
             assert.equal(await fresh.locator('li h2').count(),1);
@@ -182,7 +182,7 @@ export async function checkFootprints(browser, base, capture=async()=>{}) {
         await button('確定刪除').click();
         await page.locator('dialog[open]').waitFor({state:'hidden'});
         await button('我的世界').click();
-        await stats([2,2,0,0]);
+        await stats([2,2,0,0,0]);
         const remaining=await readJournal();
         assert.equal(remaining.trips.length,0);
         assert.deepEqual(remaining.places.map(p=>p.city).sort(),['巴黎','Tokyo','柏林'].sort());

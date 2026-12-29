@@ -27,7 +27,7 @@ test('Tokyo in five languages keeps five visits but just one city and one countr
     const mapped = places.map(locatedFootprint);
     assert.deepEqual(mapped.map(p=>p?.city),places.map(p=>p.city));
     assert.ok(mapped.every(p=>p && p.lat===35.6762 && p.lng===139.6503));
-    assert.deepEqual(stats({...emptyData,places},'2026-12-13'),{cities:1,countries:1,photos:0,days:0});
+    assert.deepEqual(stats({...emptyData,places},'2026-12-13'),{cities:1,countries:1,trips:0,photos:0,days:0});
     assert.equal(footprintIdentity('臺灣','臺北').key,footprintIdentity('Taiwan','Taipei').key);
     assert.equal(footprintIdentity('日本','橫濱').key,footprintIdentity('JP','Yokohama').key);
     assert.notEqual(footprintIdentity('US','Paris').key,footprintIdentity('FR','Paris').key);
@@ -56,7 +56,7 @@ test('Saved trips count from departure, follow edits, and never write automatic 
     const before=structuredClone(data);
     assert.equal(stats(data,'2026-12-09').cities,0);
     const first=worldOverview(data,'2026-12-10');
-    assert.deepEqual(first.summary,{cities:1,countries:1,days:1,photos:0});
+    assert.deepEqual(first.summary,{cities:1,countries:1,trips:1,days:1,photos:0});
     assert.equal(first.automatic[0].trip_id,'01');
     assert.equal(first.automatic[0].date,destination.start_date);
     assert.deepEqual(data,before);
@@ -93,6 +93,17 @@ test('Manual coordinates win over the city center and repeat trips keep their ow
     assert.equal(places.length,3);
 });
 
+test('Trip total excludes future trips and standalone visits, even with repeat stops and multiple cities',()=>{
+    const trips=[destination,{...destination,id:'02'},{...destination,id:'03',start_date:'2027-01-01',end_date:'2027-01-04'}];
+    const places=[visit('JP','Tokyo'),visit('日本','東京都'),visit('日本','大阪'),
+        {...visit('日本','東京'),trip_id:''},{...visit('法國','巴黎'),trip_id:''},
+        {...visit('日本','京都'),date:'2026-12-12'}, {...visit('日本','東京'),trip_id:'03'}];
+    const view=worldOverview({...emptyData,trips,places},'2026-12-11');
+    assert.equal(view.summary.trips,2);
+    assert.equal(view.summary.cities,3);
+    assert.equal(worldOverview({...emptyData,trips,places},'2027-01-01').summary.trips,3);
+});
+
 test('Different countries with identically named cities stay distinct without made-up pins',()=>{
     const trips=[{...destination,city:'Paris',country:'France'},{...destination,city:'Paris',country:'US',id:'02'}];
     const view=worldOverview({...emptyData,trips},'2026-12-12');
@@ -118,10 +129,10 @@ test('Standalone history can precede a trip and never adds travel days or hides 
     const data = {...emptyData,places,trips:[destination]};
     const before=structuredClone(data);
     const only=worldOverview(data,'2026-12-01');
-    assert.deepEqual(only.summary,{countries:1,cities:1,days:0,photos:0});
+    assert.deepEqual(only.summary,{countries:1,cities:1,trips:0,days:0,photos:0});
     assert.deepEqual(only.visits,[solo,repeat]);
     const mixed=worldOverview(data,'2026-12-12');
-    assert.deepEqual(mixed.summary,{countries:2,cities:2,days:3,photos:0});
+    assert.deepEqual(mixed.summary,{countries:2,cities:2,trips:1,days:3,photos:0});
     assert.equal(mixed.visits.length,4);
     assert.equal(mixed.automatic[0].trip_id,destination.id);
     assert.deepEqual(data,before);

@@ -56,8 +56,8 @@ async function measure(page, chips, count, width) {
             first:shown[0]?.innerText
         };
     });
-    assert.ok(row.rows<=2 && row.height<=73 && row.extra+row.visible===count &&
-        row.cut<=1 && row.outside<=1 && row.first?.includes('台南') && (count<=48 || row.extra>0),
+    assert.ok(row.rows===1 && row.height<=44 && row.visible<=6 && row.extra+row.visible===count &&
+        row.cut<=1 && row.outside<=1 && row.first?.includes('台南') && (count<=6 || row.extra>0),
         JSON.stringify({width,count,row}));
     return row.visible;
 }
@@ -116,12 +116,12 @@ try {
     const more = chips.locator('[aria-haspopup]');
     await fixture(page,0);
     assert.equal(await chips.count(),0);
-    for (const count of [1,2,3,9,50,100,500]) {
+    for (const count of [1,2,3,9,12,50,100,500]) {
         await fixture(page,count);
         const visible = [];
         for (const width of [320,375,390,600,667,844,1262,1440,1920])
             visible.push(await measure(page,chips,count,width));
-        console.log('PASS rows<=2 and exact counts',count,visible.join('/'));
+        console.log('PASS single row and exact counts',count,visible.join('/'));
     }
     await page.setViewportSize({width:320,height:650});
     const summary = page.locator('.country-footprints details summary');

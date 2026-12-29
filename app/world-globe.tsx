@@ -10,6 +10,36 @@ type View = { lng: number; lat: number; zoom: number };
 
 
 type Marker = { place: Place; vector: Vector };
+type Pin = { x:number; y:number; place:Place };
+type Label = { left:number; right:number; y:number; pin:Pin };
+
+// Keep the pin at its true position. Nearby cities can share almost the same
+// projected pixel, so try both sides and then stagger the names vertically.
+function positionLabel(pin:Pin, width:number, pins:Pin[], labels:Label[], w:number, h:number):Label | undefined {
+    // Start on the side facing away from the closest neighbour. This also
+    // keeps leader lines from crossing when two pins nearly coincide.
+    let nearest=pin, distance=32*32;
+    for (const other of pins) {
+        if (other===pin) continue;
+        const gap=(pin.x-other.x)**2+(pin.y-other.y)**2;
+        if (gap<distance) { nearest=other; distance=gap; }
+    }
+    const step=pin.y>nearest.y ? 20 : -20;
+    const sides=[pin.x+10, pin.x-10-width];
+    if (pin.x<nearest.x) sides.reverse();
+    for (const dy of [0,step,-step,2*step,-2*step,3*step,-3*step]) {
+        const y=pin.y+dy;
+        if (y<12 || y>h-12) continue;
+        for (const left of sides) {
+            const right=left+width;
+            if (left<8 || right>w-8) continue;
+            if (w>480 && y>h-54 && (left<118 || right>w-144)) continue;
+            if (labels.some(l=>Math.abs(l.y-y)<19 && l.left<right+6 && l.right>left-6)) continue;
+            if (pins.some(p=>Math.abs(p.y-y)<13 && p.x>left-8 && p.x<right+8)) continue;
+            return {left,right,y,pin};
+        }
+    }
+}
 const initial: View = { lng: 115, lat: 23, zoom: 1 };
 const radians = Math.PI / 180;
 
@@ -46,7 +76,8 @@ export default function WorldGlobe({ places, onSelect, flightTarget, presentatio
     const view = useRef(initial);
     const points = useRef<Marker[]>([]);
     const land = useRef<{ dots: Vector[]; coasts: Vector[][] } | null>(null);
-    const visible = useRef<{ x: number; y: number; place: Place }[]>([]);
+    const visible = useRef<Pin[]>([]);
+    const labels = useRef<Label[]>([]);
     const drag = useRef<{ id: number; x: number; y: number; distance: number } | null>(null);
     const flying = useRef(false);
     const [dragging, setDragging] = useState(false);
@@ -174,28 +205,41 @@ export default function WorldGlobe({ places, onSelect, flightTarget, presentatio
             context.strokeStyle = gallery ? '#7899b673' : '#89cbfab0';
             context.lineWidth = gallery ? .8 : 1.25;
             context.stroke();
-            visible.current = [];
-            const labelBounds: {left:number; right:number; y:number}[] = [];
+            const pins:Pin[]=[], placed:Label[]=[];
+            for (const marker of points.current) {
+                const {x,y,depth}=project(marker.vector);
+                if (depth<.08 || x<0 || x>w || y<0 || y>h) continue;
+                pins.push({x,y,place:marker.place});
+            }
             context.font = '600 12px system-ui, sans-serif';
             context.textBaseline = 'middle';
-            for (const marker of points.current) {
-                const p = project(marker.vector);
-                if (p.depth < .08) continue;
-                visible.current.push({ ...p, place: marker.place });
-                context.beginPath(); context.arc(p.x,p.y,7,0,2*Math.PI);
-                context.fillStyle = '#ffb86d50'; context.fill();
-                context.beginPath(); context.arc(p.x,p.y,3.5,0,2*Math.PI);
-                context.fillStyle = '#ffd096'; context.fill();
-                if (p.depth < .24 || p.y<37 || p.y>h-46) continue;
-                const name = marker.place.city;
-                const width = context.measureText(name).width;
-                const x = p.x+10+width < w-8 ? p.x+10 : p.x-10-width;
-                if (x<8 || labelBounds.some(l=>Math.abs(l.y-p.y)<17 && l.left<x+width+5 && l.right>x-5)) continue;
-                labelBounds.push({left:x,right:x+width,y:p.y});
-                context.strokeStyle='#07182b'; context.lineWidth=3; context.lineJoin='round';
-                context.strokeText(name,x,p.y);
-                context.fillStyle='#f1f7ff'; context.fillText(name,x,p.y);
+            for (const pin of pins) {
+                const width=context.measureText(pin.place.city).width;
+                const label=positionLabel(pin,width,pins,placed,w,h);
+                if (!label) continue;
+                placed.push(label);
+                if (label.y===pin.y) continue;
+                const end=label.left>pin.x ? label.left-3 : label.right+3;
+                context.beginPath();
+                context.moveTo(pin.x,pin.y);
+                context.lineTo(end,label.y);
+                context.lineWidth=2.5; context.strokeStyle='#07182b99'; context.stroke();
+                context.lineWidth=1; context.strokeStyle='#ffd096'; context.stroke();
             }
+            for (const {x,y} of pins) {
+                context.beginPath(); context.arc(x,y,7,0,2*Math.PI);
+                context.fillStyle = '#ffb86d50'; context.fill();
+                context.beginPath(); context.arc(x,y,3.5,0,2*Math.PI);
+                context.fillStyle = '#ffd096'; context.fill();
+            }
+            context.strokeStyle='#07182b'; context.lineWidth=3; context.lineJoin='round';
+            context.fillStyle='#f1f7ff';
+            for (const {pin,left,y} of placed) {
+                context.strokeText(pin.place.city,left,y);
+                context.fillText(pin.place.city,left,y);
+            }
+            visible.current=pins;
+            labels.current=placed;
         }
         const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(draw); };
         repaint.current = schedule;
@@ -284,9 +328,12 @@ export default function WorldGlobe({ places, onSelect, flightTarget, presentatio
                 drag.current=null; setDragging(false); repaint.current();
                 if(start.distance>5)return;
                 const box=e.currentTarget.getBoundingClientRect();
+                const x=e.clientX-box.left, y=e.clientY-box.top;
+                const label=labels.current.find(l=>x>=l.left-3 && x<=l.right+3 && Math.abs(y-l.y)<=9);
+                if(label) {onSelect(label.pin.place);return;}
                 let nearest: Place | undefined, distance=13;
                 for(const marker of visible.current) {
-                    const gap=Math.hypot(e.clientX-box.left-marker.x,e.clientY-box.top-marker.y);
+                    const gap=Math.hypot(x-marker.x,y-marker.y);
                     if(gap<distance){nearest=marker.place;distance=gap;}
                 }
                 if(nearest)onSelect(nearest);

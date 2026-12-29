@@ -1,10 +1,18 @@
-.chips { position: relative; align-items: flex-start; max-height: 72px; overflow: clip; overflow-clip-margin: 4px; }
+.chips {
+    max-width: 760px;
+    margin-inline: auto;
+    flex-wrap: nowrap;
+    overflow: clip;
+    overflow-clip-margin: 4px;
+}
+.chips button { flex: none; }
+.chips button[data-city] { gap: 7px; padding-inline: 12px; }
 .chips button[hidden] { display: none; }
 .chips button[data-city], .chips button[aria-haspopup] {
     min-width: min(64px, 100%);
     max-width: 100%;
     scroll-margin-top: 120px;
-    height: 32px;
+    height: 34px;
     white-space: nowrap;
     justify-content: center;
 }
@@ -50,17 +58,10 @@
     width: 100%; background: transparent; color: inherit;
     border: 0; padding: 9px 10px; min-height: 44px; text-align: start;
 }
-.results span { overflow-wrap: anywhere; }
+.results span { min-width: 0; overflow-wrap: anywhere; }
 .results time { flex: none; color: var(--muted-foreground); font-size: .8rem; }
 .results button:hover { background: var(--muted); }
 
-.count {
-    flex: none;
-    white-space: nowrap;
-    color: var(--primary);
-    font-size: 11px;
-    font-weight: 600;
-}
 .picker[open] { height: fit-content; max-height: min(590px, 85dvh); padding-inline: 16px; }
 .picker header { flex: none; align-items: flex-start; padding: 2px 6px 14px; }
 .picker header > div { min-width: 0; }

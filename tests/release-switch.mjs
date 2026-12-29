@@ -75,10 +75,16 @@ export async function checkSwitch({oldURL,newURL,bridgeURL,finalURL,previous,cur
             }
             await page.goto(origin+'/',{waitUntil:'commit'});
             const stats=page.locator('.world-stats dd');
+            // Older pages from before the trip counter still have four statistics.
+            const emptyStats = async () => {
+                const values=await stats.allTextContents();
+                const legacy=(html===oldURL || html===bridgeURL) && values.length===4;
+                assert.deepEqual(values,Array(legacy?4:5).fill('0'));
+            };
             await stats.first().waitFor({timeout:Math.max(1,limit-(Date.now()-start))});
             const elapsed=Date.now()-start;
             assert.ok(elapsed<=limit,label+' exceeded 17s');
-            assert.deepEqual(await stats.allTextContents(),['0','0','0','0']);
+            await emptyStats();
             await page.locator('.world-visual-3d canvas').waitFor();
             await page.waitForLoadState('networkidle');
             for(const ext of ['.js','.css']) assert.ok(files.some(f=>f.source===initial && f.path.endsWith(ext)),label+' cold '+ext);
@@ -102,7 +108,7 @@ export async function checkSwitch({oldURL,newURL,bridgeURL,finalURL,previous,cur
             await page.locator('.toolbar select[aria-label="旅行排序"]').waitFor();
             await button('我的世界').click();
             await stats.first().waitFor();
-            assert.deepEqual(await stats.allTextContents(),['0','0','0','0']);
+            await emptyStats();
             assert.equal(documents,1,label+' unexpected navigation');
             assert.equal(await page.locator('.error-banner[role="alert"]').count(),0);
             assert.deepEqual(errors,[],label);
