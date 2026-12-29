@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc" xml:lang="zh-Hant">
-<title id="title">系統架構與資料流｜行旅錄 v0.5.0</title>
+<title id="title">系統架構與資料流｜行旅錄 v0.5.3</title>
 <desc id="desc">訪客用 IndexedDB，登入後經 Worker 驗證再存取 D1 和 R2。訪客須主動匯入。</desc>
 <defs><marker id="tip" markerWidth="9" markerHeight="9" orient="auto" refX="8" refY="4"><path d="M0 0L8 4L0 8Z" fill="#307863"/></marker></defs>
 <rect x="0" y="0" width="1600" height="900" rx="0" fill="#faf8ef" stroke="none" stroke-width="2"/>
 <g font-family="Microsoft JhengHei, PingFang TC, Noto Sans CJK TC, sans-serif">
 <rect x="50" y="46" width="9" height="44" rx="4" fill="#a45026" stroke="none" stroke-width="2"/>
 <text x="79" y="83" font-size="42" fill="#164c42" font-weight="700">系統架構與資料流</text>
-<text x="1548" y="76" font-size="23" fill="#46625c" font-weight="700" text-anchor="end">行旅錄    /    01     ·     v0.5.0     /     c8991d2</text>
+<text x="1548" y="76" font-size="23" fill="#46625c" font-weight="700" text-anchor="end">行旅錄    /    01     ·     v0.5.3     /     1967dbc</text>
 <text x="50" y="160" font-size="23" fill="#46625c" font-weight="700">01    使用者裝置</text>
 <path d="M50 178h420" fill="none" stroke="#b7cdc2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="581" y="160" font-size="23" fill="#46625c" font-weight="700">02    站內 API</text>
@@ -17,7 +17,7 @@
 <text x="79" y="253" font-size="31" fill="#164c42" font-weight="700">瀏覽器</text>
 <text x="79" y="296" font-size="26" fill="#153e37" font-weight="700">React  /  TypeScript</text>
 <text x="79" y="342" font-size="23" fill="#153e37">2D 地圖用 Leaflet 與 MapLibre</text>
-<text x="79" y="382" font-size="23" fill="#153e37">3D 地球用 Canvas 繪製</text>
+<text x="79" y="382" font-size="23" fill="#153e37">Canvas 繪製 3D 地球與地名</text>
 <rect x="50" y="488" width="420" height="147" rx="13" fill="#e4f0e8" stroke="#b7cdc2" stroke-width="2"/>
 <text x="79" y="532" font-size="28" fill="#164c42" font-weight="700">訪客  /  IndexedDB</text>
 <text x="79" y="574" font-size="23" fill="#153e37">旅行、足跡與原圖留在瀏覽器</text>

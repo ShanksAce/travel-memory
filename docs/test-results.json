@@ -1,9 +1,9 @@
 {
-  "version": "0.5.0",
-  "commit": "c8991d2b8eccc596ac605c6e050c2dd9f66526b5",
+  "version": "0.5.3",
+  "commit": "1967dbcc74742e4bd3ec5af8eae89827a78f7d23",
   "suite": "tests/integration.mjs",
   "command": "npm run test:local",
-  "run_at": "2026-12-29T08:30:12.397Z",
+  "run_at": "2026-12-29T17:37:22.289Z",
   "environment": "local development, real D1 and R2 emulation",
   "passed": 46,
   "tests": [

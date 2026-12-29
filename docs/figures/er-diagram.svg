@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc" xml:lang="zh-Hant">
-<title id="title">資料表關聯圖｜行旅錄 v0.5.0</title>
+<title id="title">資料表關聯圖｜行旅錄 v0.5.3</title>
 <desc id="desc">帳號直接擁有獨立足跡。旅行擁有關聯足跡、待辦、站點、照片、日記。刪站只解除照片和日記的關聯。</desc>
 <defs><marker id="tip" markerWidth="9" markerHeight="9" orient="auto" refX="8" refY="4"><path d="M0 0L8 4L0 8Z" fill="#307863"/></marker></defs>
 <rect x="0" y="0" width="1600" height="900" rx="0" fill="#faf8ef" stroke="none" stroke-width="2"/>
 <g font-family="Microsoft JhengHei, PingFang TC, Noto Sans CJK TC, sans-serif">
 <rect x="50" y="46" width="9" height="44" rx="4" fill="#a45026" stroke="none" stroke-width="2"/>
 <text x="79" y="83" font-size="42" fill="#164c42" font-weight="700">資料表關聯圖</text>
-<text x="1548" y="76" font-size="23" fill="#46625c" font-weight="700" text-anchor="end">行旅錄    /    02     ·     v0.5.0     /     c8991d2</text>
+<text x="1548" y="76" font-size="23" fill="#46625c" font-weight="700" text-anchor="end">行旅錄    /    02     ·     v0.5.3     /     1967dbc</text>
 <path d="M50 135h47" fill="none" stroke="#307863" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="111" y="142" font-size="21" fill="#153e37">外鍵，刪除時連帶刪除</text>
 <path d="M420 135h47" fill="none" stroke="#a45026" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
